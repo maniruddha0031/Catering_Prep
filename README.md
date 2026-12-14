@@ -7,11 +7,17 @@ No build step: open `index.html` in a browser.
 
 | Screen | Link |
 |---|---|
+| Landing page (My Apps) — the start page | `index.html` or `index.html#/home` |
+| Manage Account › App Settings | `index.html#/account`, `index.html#/settings` |
+| App Settings › Zip Inventory (hub, Menu, Prep, Ingredients) | `index.html#/inv/hub`, `#/inv/menu`, `#/inv/prep`, `#/inv/ingredients` |
+| Zip Inventory › Menu › item (General / **Recipe** / Used In Recipes / Ingredient Usage) | `index.html#/inv/menu-item?id=S-9001&tab=recipe` |
+| App Settings › Zip Prep & Pull (hub, Prep Items, item, Prep Stations, Daypart) | `index.html#/prep/hub`, `#/prep/items`, `#/prep/item?id=P-101&tab=general` |
+| App Settings › Zip Forecasting (hub) | `index.html#/forecast/hub` |
 | Zip Forecasting › Catering Sales | `index.html#/forecast/catering`. Demo links: `?open=add` opens the Add drawer, `?open=c2` opens order c2 for edit, and adding `&mi=lasagna` also searches the menu |
 | App Settings › Zip Forecasting › Forecast Settings | `index.html#/forecast/settings` |
 | Zip Prep & Pull › Prep Sheet | `index.html#/prep/sheet`. Demo: `?day=2` opens the sheet 2 days ahead, and `&cat=order` shows the By Order view |
 
-Switch apps from **My App ▾** in the top bar. **Reset demo data** there clears what the demo saved in the browser.
+The app opens on the landing page. Click the logo to return to it. Switch apps or open App Settings from **My App ▾** in the top bar. **Reset demo data** there clears what the demo saved in the browser.
 
 ### Data switch (Sample / Real Data)
 
@@ -30,7 +36,8 @@ You can also set the source from the URL with `index.html?data=sample#/prep/shee
 | `data/sample/data.js` | Invented sample data set (committed) |
 | `js/icons.js` | Inline SVG icons |
 | `js/store.js` | Data access + demo state in `localStorage` (catering orders, settings, on-hand) |
-| `js/app.js` | Shell, hash router, screens |
+| `js/app.js` | Shell, hash router, Catering Sales, Forecast Settings, Prep Sheet |
+| `js/settings.js` | Landing page, Manage Account, App Settings hubs, Menu / Prep / Ingredient lists and detail tabs, recipe editor |
 | `tools/build_data.py` | Turns the exported CSVs into `data/real/data.js` |
 
 Catering orders in the demo are invented (example.com contacts); no real customer records are used.
@@ -44,6 +51,13 @@ Catering orders in the demo are invented (example.com contacts); no real custome
   - Line total = latest price (Zip Inventory menu `lastPrice`, in cents) × qty. With at least one item, **Amount is calculated automatically** and is read-only. With no items, Amount is typed by hand, as it is today.
   - The price is copied onto the order line when the item is added. If the menu price changes later, the line shows "now $X".
   - An item with no menu price is allowed and adds $0, with a warning.
+- [x] Settings screens (from the screenshots) — landing page, Manage Account, App Settings, and the Zip Forecasting / Zip Inventory / Zip Prep & Pull settings hubs. Tiles that are not part of this prototype show a toast.
+  - **Zip Inventory › Menu**: list with search, filters (Catering items / With recipe / Without recipe), price, cost %, and a Recipe column. The item opens on the same tabs as the live app.
+  - **Recipe tab is live.** "Search and add item by name or iden no" finds prep, ingredients and menu items. Edit quantities, delete lines, then Save. Below the table, **Catering Prep from this recipe** shows the exploded prep (nested included) for 1 item, live while editing. It also links to upcoming catering orders with that item, which open the Prep Sheet on the prep day. Lines that would make a loop are refused.
+  - Saved recipes are what the Prep Sheet's Catering Prep uses, so you can configure the real customer's menu item recipes here and see the result. They are kept in the browser (`localStorage`, per data set). **Reset demo data** puts the exported recipes back.
+  - **Prep item › General › Batch & Recipe Unit**: Enable Recipe Unit, Recipe Unit, and No. of Recipe Units in a Batch, giving batch size = `prepBatchQnt()`. This drives how nested prep is scaled.
+  - **Ingredient Usage**: ingredients for 1 item through every prep level, with cost. This is the same explosion `RecipeExplodeService` uses for `EOCustFinalRecipe`.
+  - Real data: batch sizes are not exported yet (query 04 now selects them), so they are 1. When a nested prep's parent has batch size 1, the recipe preview warns and links to that prep's General tab.
 - [x] Phase 3 — Prep & Pull
   - **Prep Sheet**
     - A third KPI card shows the day's catering sales and order count.
@@ -56,7 +70,7 @@ Catering orders in the demo are invented (example.com contacts); no real custome
     - **Nested prep is counted.** A prep can have its own recipe with prep in it (Lasagna tray → Bolognese Sauce → Soffritto). `EOCustFinalRecipe` cannot give these: `RecipeExplodeService` stores only the INGREDIENT leaves there and passes through the prep levels without saving them. So the prototype walks the `EOCustRecipe` tree the same way `RecipeExplodeService.explode()` does: need of a prep = parent qty × recipe qty, and its own recipe runs for need ÷ batch size batches. Batch size = `EOCustIngrPrep.prepBatchQnt()`, which is `noOfRecipeUnitsInBatch` when recipe units are on, otherwise 1. There is a cycle guard and a depth limit of 10. Ingredient lines are skipped because they are not prep.
     - On the Prep Sheet, nested prep has a **NESTED** tag and "in <parent prep>" under its name (By Prep Item). In By Order it is indented with ↳ under the prep it belongs to.
     - A menu item without a recipe is listed as a warning on the Prep Sheet ("Add the recipe in Zip Inventory › Menu › Recipe"), and its prep is not counted.
-    - The real customer has no menu item recipes yet, so in Real Data mode the section only shows these warnings. Sample data has recipes for every tray.
+    - The real customer has no menu item recipes yet, so in Real Data mode the section only shows these warnings. Each name links to that item's Recipe tab, where the recipe can be added. Sample data has recipes for every tray.
 
 ## Data
 

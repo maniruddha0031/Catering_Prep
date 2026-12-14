@@ -93,6 +93,62 @@
     'S-9015': [{ prepId: 'P-404', qty: 1 },   { prepId: 'P-405', qty: 24 }]
   };
 
+  // ---------- ingredients (cost per unit, like the inventory unit cost) ----------
+  var ingredients = [
+    { id: 'Protein-001', name: 'Ground Beef 80/20',        unit: 'lb',  cost: 4.20 },
+    { id: 'Protein-002', name: 'Ground Pork',              unit: 'lb',  cost: 3.60 },
+    { id: 'Pantry-001',  name: 'San Marzano Tomatoes',     unit: 'lb',  cost: 1.80 },
+    { id: 'Produce-001', name: 'Yellow Onion',             unit: 'lb',  cost: 0.90 },
+    { id: 'Produce-002', name: 'Carrot',                   unit: 'lb',  cost: 0.80 },
+    { id: 'Produce-003', name: 'Celery',                   unit: 'lb',  cost: 1.10 },
+    { id: 'Produce-004', name: 'Basil, Fresh',             unit: 'lb',  cost: 12.00 },
+    { id: 'Produce-005', name: 'Eggplant',                 unit: 'lb',  cost: 1.50 },
+    { id: 'Produce-006', name: 'Romaine Hearts',           unit: 'lb',  cost: 2.10 },
+    { id: 'Pantry-002',  name: 'Extra Virgin Olive Oil',   unit: 'qt',  cost: 9.50 },
+    { id: 'Pantry-003',  name: 'Flour 00',                 unit: 'lb',  cost: 0.70 },
+    { id: 'Pantry-004',  name: 'Sugar',                    unit: 'lb',  cost: 0.60 },
+    { id: 'Pantry-005',  name: 'Ladyfingers',              unit: 'ea',  cost: 0.12 },
+    { id: 'Pantry-006',  name: 'Espresso',                 unit: 'qt',  cost: 3.00 },
+    { id: 'Dairy-001',   name: 'Whole Milk',               unit: 'qt',  cost: 1.20 },
+    { id: 'Dairy-002',   name: 'Butter, Unsalted',         unit: 'lb',  cost: 4.50 },
+    { id: 'Dairy-003',   name: 'Eggs, Large',              unit: 'ea',  cost: 0.25 },
+    { id: 'Dairy-004',   name: 'Parmigiano Reggiano',      unit: 'lb',  cost: 14.00 },
+    { id: 'Dairy-005',   name: 'Mascarpone',               unit: 'lb',  cost: 6.80 },
+    { id: 'Dairy-006',   name: 'Ricotta',                  unit: 'lb',  cost: 3.20 },
+    { id: 'Dairy-007',   name: 'Mozzarella, Shredded',     unit: 'lb',  cost: 4.80 },
+    { id: 'Wine-001',    name: 'Cooking Red Wine',         unit: 'qt',  cost: 6.00 },
+    { id: 'Pack-001',    name: 'Aluminium Full Tray + Lid', unit: 'ea', cost: 1.10 },
+    { id: 'Pack-002',    name: 'Aluminium Half Tray + Lid', unit: 'ea', cost: 0.70 }
+  ];
+  // PREP -> INGREDIENT lines, qty per ONE BATCH of the prep
+  var prepIngr = {
+    'P-101': [['Protein-001', 2.5], ['Protein-002', 1], ['Pantry-001', 3], ['Wine-001', 0.5]],
+    'P-109': [['Produce-001', 1.5], ['Produce-002', 0.75], ['Produce-003', 0.75], ['Pantry-002', 0.25]],
+    'P-108': [['Dairy-001', 3.5], ['Dairy-002', 0.5], ['Pantry-003', 0.5]],
+    'P-102': [['Pantry-001', 1.6], ['Pantry-002', 0.05], ['Produce-004', 0.02]],
+    'P-210': [['Pantry-003', 0.65], ['Dairy-003', 3]],
+    'P-201': [['Pantry-003', 0.65], ['Dairy-003', 3]],
+    'P-205': [['Dairy-007', 1], ['Pack-001', 1]],
+    'P-206': [['Dairy-007', 0.5], ['Pack-002', 1]],
+    'P-107': [['Produce-005', 3], ['Pantry-003', 0.25], ['Dairy-003', 4], ['Pantry-002', 0.25]],
+    'P-208': [['Dairy-007', 1], ['Pack-001', 1]],
+    'P-209': [['Dairy-007', 0.5], ['Pack-002', 1]],
+    'P-406': [['Dairy-005', 3], ['Dairy-003', 8], ['Pantry-004', 0.5]],
+    'P-407': [['Pantry-006', 2]],
+    'P-402': [['Pantry-005', 24], ['Pack-002', 1]],
+    'P-305': [['Dairy-004', 1]],
+    'P-303': [['Produce-006', 1.1]],
+    'P-404': [['Dairy-006', 1.5], ['Pantry-004', 0.25]]
+  };
+  // a few regular (non-catering) menu items with recipes too
+  var menuRecipesExtra = {
+    'S-1001': [{ prepId: 'P-101', qty: 0.25 }, { prepId: 'P-201', qty: 0.35 }, { prepId: 'P-305', qty: 0.03 }],
+    'S-1003': [{ prepId: 'P-102', qty: 0.3 },  { prepId: 'P-204', qty: 0.35 }],
+    'S-1004': [{ prepId: 'P-207', qty: 0.083 }],
+    'S-1005': [{ prepId: 'P-303', qty: 0.3 },  { prepId: 'P-302', qty: 0.06 }, { prepId: 'P-306', qty: 0.02 }]
+  };
+  Object.keys(menuRecipesExtra).forEach(function (k) { trayRecipes[k] = menuRecipesExtra[k]; });
+
   // ---------- prep recipes (PREP -> PREP), qty per ONE BATCH of the master prep ----------
   // This is what makes prep nested: a Lasagna tray is itself made from Bolognese, Bechamel and sheets,
   // and Bolognese is made from Soffritto. Ingredient lines are left out - they are not prep.
@@ -144,7 +200,15 @@
         out.push({ masterType: 'PREP', masterId: id, masterName: m.name, childType: 'PREP', childId: l.prepId, childName: pr.name, qty: l.qty, unit: pr.unit });
       });
       return out;
+    }, [])).concat(Object.keys(prepIngr).reduce(function (out, id) {
+      var m = prepItems.find(function (x) { return x.id === id; });
+      prepIngr[id].forEach(function (l) {
+        var g = ingredients.find(function (x) { return x.id === l[0]; });
+        out.push({ masterType: 'PREP', masterId: id, masterName: m.name, childType: 'INGREDIENT', childId: g.id, childName: g.name, qty: l[1], unit: g.unit });
+      });
+      return out;
     }, [])),
+    ingredients: ingredients,
     prepItems: prepItems.map(function (p) { return { id: p.id, name: p.name, station: p.station, unit: p.unit, batchSize: p.batchSize || 1 }; }),
     stations: stations,
     dayparts: [{ name: 'Day', start: '00:00', end: '23:45' }],

@@ -105,7 +105,7 @@ window.Store = (function () {
     };
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
-  function reset() { localStorage.removeItem(KEY); state = load(); }
+  function reset() { localStorage.removeItem(KEY); state = load(); state.prepCfg = {}; indexRecipes(); }
 
   // ---------- catering ----------
   function orders() { return state.orders.slice().sort(function (a, b) { return a.when < b.when ? -1 : 1; }); }
@@ -187,6 +187,14 @@ window.Store = (function () {
       seen[r.prepId] = true;
       prepCatalog.push({ id: String(r.prepId), name: r.prepName, station: null, unit: unitFromRecipes[r.prepId] || '' });
     });
+    // preps that only show up inside recipes (not on an exported prep sheet)
+    (RAW.recipes || []).forEach(function (r) {
+      [[r.masterType, r.masterId, r.masterName], [r.childType, r.childId, r.childName]].forEach(function (x) {
+        if (x[0] !== 'PREP' || seen[x[1]]) return;
+        seen[x[1]] = true;
+        prepCatalog.push({ id: String(x[1]), name: x[2] || 'Prep ' + x[1], station: null, unit: unitFromRecipes[x[1]] || '' });
+      });
+    });
     prepCatalog.sort(function (a, b) { return a.name.localeCompare(b.name); });
   })();
   var prepCat = {};
@@ -194,41 +202,124 @@ window.Store = (function () {
 
   // Which prep a menu item needs comes from its RECIPE (Zip Inventory > Menu > Recipe, EOCustRecipe) -
   // the same recipe Prep & Pull uses for MENUITEM UPD. No separate mapping is kept.
+  // Recipes can be edited in App Settings (Zip Inventory > Menu > item > Recipe, Zip Prep & Pull > Prep Items >
+  // item > Recipe). Edits live in this prototype's localStorage; until then the exported recipes are used.
   //
   // Nested prep: a prep can have its own recipe with prep in it (Lasagna tray -> Bolognese -> Soffritto).
   // EOCustFinalRecipe cannot give us those - RecipeExplodeService only stores the INGREDIENT leaves there.
   // So we walk the EOCustRecipe tree the same way RecipeExplodeService.explode() does:
-  //   MENU child : need = parentQty * qnt
-  //   PREP child : need = parentQty * qnt, then its own recipe runs for need / batchSize batches
-  // and record every PREP we pass through (ingredients are skipped - they are not prep).
-  var recipeKids = {};            // 'MENU|pos' / 'PREP|id' -> [{ prepId, name, qty, unit }]
+  //   MENU child       : need = parentQty * qnt, then its own recipe at that multiplier
+  //   PREP child       : need = parentQty * qnt, then its own recipe runs for need / batchSize batches
+  //   INGREDIENT child : leaf, need = parentQty * qnt
+  if (!state.prepCfg) state.prepCfg = {};
+  function recipes() { return state.recipes || RAW.recipes || []; }
+  var recipeKids = {};            // 'MENU|pos' / 'PREP|id' -> [{ type, id, name, qty, unit }]
+  function indexRecipes() {
+    recipeKids = {};
+    recipes().forEach(function (r) {
+      var k = r.masterType + '|' + r.masterId;
+      (recipeKids[k] = recipeKids[k] || []).push({ type: r.childType, id: String(r.childId), name: r.childName, qty: +r.qty || 0, unit: r.unit || '' });
+    });
+  }
+  indexRecipes();
+  function recipeOf(type, id) { return (recipeKids[type + '|' + id] || []).map(function (l) { return Object.assign({}, l); }); }
+  function saveRecipe(type, id, masterName, lines) {
+    var all = recipes().filter(function (r) { return !(r.masterType === type && String(r.masterId) === String(id)); });
+    lines.forEach(function (l) {
+      all.push({ masterType: type, masterId: String(id), masterName: masterName, childType: l.type, childId: l.id, childName: l.name, qty: +l.qty || 0, unit: l.unit || '' });
+    });
+    state.recipes = all; save(); indexRecipes();
+  }
+  function recipesEdited() { return !!state.recipes; }
+  function resetRecipes() { delete state.recipes; state.prepCfg = {}; save(); indexRecipes(); }
+
+  // ---------- prep batch size: EOCustIngrPrep.prepBatchQnt() = isRecipeUnitEnabled ? noOfRecipeUnitsInBatch : 1 ----------
+  function prepCfg(id) {
+    var c = state.prepCfg[id], raw = prepById[id] || {};
+    if (c) return c;
+    var b = +raw.batchSize > 0 ? +raw.batchSize : 1;
+    return { recipeUnitEnabled: b !== 1, recipeUnit: raw.recipeUnit || (prepCat[id] || {}).unit || '', unitsInBatch: b };
+  }
+  function savePrepCfg(id, c) { state.prepCfg[id] = c; save(); }
+  function batchSize(id) { var c = prepCfg(id); return c.recipeUnitEnabled && +c.unitsInBatch > 0 ? +c.unitsInBatch : 1; }
+
+  // ---------- catalogue of everything a recipe line can point at ----------
+  var allMenu = (RAW.menuItems || []).map(function (m) {
+    return { posId: String(m.posId), name: m.name, category: m.category || '', priceCents: m.priceCents == null ? null : +m.priceCents, isModifier: !!m.isModifier };
+  }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+  var allMenuByPos = {};
+  allMenu.forEach(function (m) { allMenuByPos[m.posId] = m; });
+  var ingredients = [], ingrById = {};
+  (RAW.ingredients || []).forEach(function (g) { var x = { id: String(g.id), name: g.name, unit: g.unit || '', cost: g.cost == null ? null : +g.cost }; ingrById[x.id] = x; ingredients.push(x); });
   (RAW.recipes || []).forEach(function (r) {
-    if (r.childType !== 'PREP' || (r.masterType !== 'MENU' && r.masterType !== 'PREP')) return;
-    var k = r.masterType + '|' + r.masterId;
-    (recipeKids[k] = recipeKids[k] || []).push({ prepId: String(r.childId), name: r.childName, qty: +r.qty || 0, unit: r.unit || '' });
+    if (r.childType !== 'INGREDIENT' || ingrById[r.childId]) return;
+    var x = { id: String(r.childId), name: r.childName, unit: r.unit || '', cost: null };
+    ingrById[x.id] = x; ingredients.push(x);
   });
-  var batchOf = {};
-  (RAW.prepItems || []).forEach(function (p) { batchOf[String(p.id)] = +p.batchSize > 0 ? +p.batchSize : 1; });
-  function batchSize(id) { return batchOf[id] || 1; }
+  ingredients.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  function itemInfo(type, id) {
+    if (type === 'MENU') { var m = allMenuByPos[id] || {}; return { type: type, id: id, name: m.name || 'Menu ' + id, unit: 'ea' }; }
+    if (type === 'PREP') { var p = prepCat[id] || {}, c = prepCfg(id); return { type: type, id: id, name: p.name || 'Prep ' + id, unit: (c.recipeUnitEnabled && c.recipeUnit) || p.unit || '' }; }
+    var g = ingrById[id] || {}; return { type: type, id: id, name: g.name || id, unit: g.unit || '', cost: g.cost };
+  }
+  // search all three for the "Search and add item by name or iden no" box
+  function searchItems(q, limit) {
+    var words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean), out = [];
+    if (!words.length) return out;
+    function hit(name, id) { var h = (name + ' ' + id).toLowerCase(); return words.every(function (w) { return h.indexOf(w) >= 0; }); }
+    prepCatalog.forEach(function (p) { if (hit(p.name, p.id)) out.push(itemInfo('PREP', p.id)); });
+    ingredients.forEach(function (g) { if (hit(g.name, g.id)) out.push(itemInfo('INGREDIENT', g.id)); });
+    allMenu.forEach(function (m) { if (hit(m.name, m.posId)) out.push(itemInfo('MENU', m.posId)); });
+    return out.slice(0, limit || 12);
+  }
 
   var MAX_DEPTH = 10;
-  // All prep needed for ONE of a menu item: [{ prepId, name, unit, qty, level (1 = direct), via: [names] }]
-  // null when the menu item has no recipe with prep in it.
-  function menuRecipe(pos) {
-    var top = recipeKids['MENU|' + pos];
-    if (!top) return null;
-    var out = [];
+  // Explode a recipe. `lines` overrides the root's own lines (unsaved edits); otherwise the saved recipe.
+  // Returns { preps: [{ prepId, name, unit, qty, level, via }], ingredients: [{ id, name, unit, qty, cost }] }
+  function explode(type, id, lines) {
+    var preps = [], ingr = {};
     (function walk(kids, mult, level, via, seen) {
       kids.forEach(function (c) {
-        if (seen.indexOf(c.prepId) >= 0) return;          // cycle guard, like RecipeExplodeService
-        var p = prepCat[c.prepId] || {};
-        var name = p.name || c.name || 'Prep ' + c.prepId, q = mult * c.qty;
-        out.push({ prepId: c.prepId, name: name, unit: p.unit || c.unit, qty: Math.round(q * 1000) / 1000, level: level, via: via });
-        var sub = recipeKids['PREP|' + c.prepId];
-        if (sub && level < MAX_DEPTH) walk(sub, q / batchSize(c.prepId), level + 1, via.concat(name), seen.concat(c.prepId));
+        var key = c.type + '|' + c.id;
+        if (seen.indexOf(key) >= 0) return;                 // cycle guard, like RecipeExplodeService
+        var q = mult * c.qty;
+        if (c.type === 'INGREDIENT') {
+          var g = ingrById[c.id] || { name: c.name, unit: c.unit, cost: null };
+          var r = ingr[c.id] || (ingr[c.id] = { id: c.id, name: g.name || c.name, unit: g.unit || c.unit, qty: 0, cost: g.cost == null ? null : 0 });
+          r.qty += q; if (r.cost != null) r.cost += q * g.cost;
+          return;
+        }
+        var sub = recipeKids[key];
+        if (c.type === 'PREP') {
+          var info = itemInfo('PREP', c.id);
+          preps.push({ prepId: c.id, name: info.name, unit: info.unit || c.unit, qty: Math.round(q * 1000) / 1000, level: level, via: via });
+          if (sub && level < MAX_DEPTH) walk(sub, q / batchSize(c.id), level + 1, via.concat(info.name), seen.concat(key));
+        } else if (c.type === 'MENU' && sub && level < MAX_DEPTH) {
+          walk(sub, q, level, via.concat(itemInfo('MENU', c.id).name), seen.concat(key));
+        }
       });
-    })(top, 1, 1, [], []);
-    return out;
+    })(lines || recipeKids[type + '|' + id] || [], 1, 1, [], [type + '|' + id]);
+    return { preps: preps, ingredients: Object.keys(ingr).map(function (k) { return ingr[k]; }) };
+  }
+  // cost of `qty` of one item (ingredient cost; prep = its batch cost / batch size); null when unknown
+  function itemCost(type, id, q) {
+    if (type === 'INGREDIENT') { var g = ingrById[id]; return g && g.cost != null ? g.cost * q : null; }
+    var ex = explode(type, id), known = ex.ingredients.filter(function (x) { return x.cost != null; });
+    if (!known.length) return null;
+    var total = known.reduce(function (t, x) { return t + x.cost; }, 0);
+    return type === 'PREP' ? total / batchSize(id) * q : total * q;
+  }
+  // which recipes use this item
+  function usedIn(type, id) {
+    return recipes().filter(function (r) { return r.childType === type && String(r.childId) === String(id); })
+      .map(function (r) { return { type: r.masterType, id: String(r.masterId), name: itemInfo(r.masterType, String(r.masterId)).name, qty: +r.qty, unit: r.unit }; });
+  }
+
+  // All prep needed for ONE of a menu item, nested prep included. null when it has no prep in its recipe.
+  function menuRecipe(pos) {
+    if (!recipeKids['MENU|' + pos]) return null;
+    var p = explode('MENU', String(pos)).preps;
+    return p.length ? p : null;
   }
 
   // The day the kitchen preps an order = the day its EST. START TIME falls on.
@@ -277,6 +368,9 @@ window.Store = (function () {
   return {
     prepCatalog: prepCatalog, prep: function (id) { return prepCat[id]; },
     menuRecipe: menuRecipe, batchSize: batchSize, prepDateOf: prepDateOf,
+    allMenu: allMenu, ingredients: ingredients, itemInfo: itemInfo, searchItems: searchItems,
+    recipeOf: recipeOf, saveRecipe: saveRecipe, recipesEdited: recipesEdited, resetRecipes: resetRecipes,
+    prepCfg: prepCfg, savePrepCfg: savePrepCfg, explode: explode, itemCost: itemCost, usedIn: usedIn,
     cateringPrep: cateringPrep, upcomingCatering: upcomingCatering,
     raw: RAW,
     mode: mode, hasReal: hasReal, setMode: setMode,

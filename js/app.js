@@ -19,6 +19,7 @@
 
   // ---------- apps & routes ----------
   var APPS = {
+    home: { title: 'My Apps', icon: 'grid', color: 'var(--blue)', nav: [] },
     forecast: {
       title: 'Zip Forecasting', icon: 'forecast', color: 'var(--teal)',
       nav: [
@@ -46,14 +47,25 @@
   };
   var ROUTES = {
     'forecast/catering': { app: 'forecast', render: renderCatering },
-    'forecast/settings': { app: 'forecast', render: renderSettings, settings: true },
+    'forecast/settings': { app: 'forecast', render: renderSettings, settings: true, crumb: [['Zip Forecasting', 'forecast/hub'], ['Forecast Settings']] },
     'prep/sheet': { app: 'prep', render: renderPrepSheet }
   };
 
   function currentRoute() {
-    var r = location.hash.replace(/^#\/?/, '');
-    return ROUTES[r] ? r : 'forecast/catering';
+    var r = location.hash.replace(/^#\/?/, '').split('?')[0];
+    return ROUTES[r] ? r : 'home';
   }
+  // #/inv/menu-item?id=S-9001&tab=recipe -> { id: 'S-9001', tab: 'recipe' }
+  function routeParams() {
+    var q = location.hash.split('?')[1] || '', out = {};
+    new URLSearchParams(q).forEach(function (v, k) { out[k] = v; });
+    return out;
+  }
+  // App Settings screens live in js/settings.js
+  var EXT = window.PmixSettings({ I: I, S: S, esc: esc, money: money, qty: qty, toast: toast, notInPrototype: notInPrototype,
+    params: routeParams, render: function () { render(); } });
+  Object.keys(EXT.routes).forEach(function (k) { ROUTES[k] = EXT.routes[k]; });
+  Object.keys(EXT.apps).forEach(function (k) { APPS[k] = EXT.apps[k]; });
 
   // ---------- shell ----------
   function shell(route, inner) {
@@ -62,15 +74,19 @@
     var now = new Date();
     var top =
       '<header class="topbar">' +
-        '<a class="app-logo" href="#/' + (def.app === 'prep' ? 'prep/sheet' : 'forecast/catering') + '" title="' + app.title + '">' + I(app.icon) + '</a>' +
+        '<a class="app-logo" href="#/home" title="My Apps">' + I(app.icon) + '</a>' +
         '<div class="dropdown" id="appMenu">' +
           '<button class="menu-btn" data-act="toggle-apps">' + I('grid') + 'My App<span class="caret"></span></button>' +
           '<div class="dropdown-menu">' +
             '<div class="dd-title">Apps</div>' +
+            menuLink('home', 'My Apps (Home)', 'var(--blue)', route === 'home') +
             menuLink('forecast/catering', 'Zip Forecasting', 'var(--teal)', def.app === 'forecast' && !def.settings) +
             menuLink('prep/sheet', 'Zip Prep & Pull', 'var(--purple)', def.app === 'prep') +
             '<div class="dd-title">Settings</div>' +
-            menuLink('forecast/settings', 'Forecast Settings', '#9aa3b2', route === 'forecast/settings') +
+            menuLink('settings', 'App Settings', '#9aa3b2', route === 'settings') +
+            menuLink('inv/menu', 'Zip Inventory › Menu (recipes)', '#8a6cf0', /^inv\//.test(route)) +
+            menuLink('prep/items', 'Zip Prep & Pull › Prep Items', 'var(--purple)', /^prep\/item/.test(route)) +
+            menuLink('forecast/settings', 'Forecast Settings', 'var(--teal)', route === 'forecast/settings') +
             '<a href="#" data-act="reset-demo"><span class="dot" style="background:#ffc107"></span>Reset demo data</a>' +
           '</div>' +
         '</div>' +
@@ -79,16 +95,19 @@
         '<div class="avatar">' + I('user') + '</div>' +
       '</header>';
 
+    if (def.bare) return top + '<main class="main no-side page-' + route.replace(/\W/g, '-') + '">' + inner + '</main><div class="help-fab">' + I('headset') + '</div>' + dataSwitch();
     if (def.settings) {
-      var parts = def.crumb || [['Zip Forecasting'], ['Forecast Settings']];
+      // full trail: Manage Account > App Settings > ... (def.top = trail already starts at Manage Account)
+      var parts = typeof def.crumb === 'function' ? def.crumb() : def.crumb;
+      if (!def.top) parts = [['Manage Account', 'account'], ['App Settings', 'settings']].concat(parts);
       var crumb =
-        '<nav class="breadcrumb">Manage Account <span class="sep">›</span> App Settings' +
+        '<nav class="breadcrumb">' +
         parts.map(function (c, i) {
           var last = i === parts.length - 1;
-          return ' <span class="sep">›</span> ' + (last ? '<span class="current">' + c[0] + '</span>' : c[1] ? '<a href="#/' + c[1] + '">' + c[0] + '</a>' : c[0]);
+          return (i ? ' <span class="sep">›</span> ' : '') + (last ? '<span class="current">' + esc(c[0]) + '</span>' : c[1] ? '<a href="#/' + c[1] + '">' + esc(c[0]) + '</a>' : esc(c[0]));
         }).join('') +
         '<span class="site-right">' + esc(S.siteName) + '</span></nav>';
-      return top + crumb + '<main class="main no-side with-crumb">' + inner + '</main>' + dataSwitch();
+      return top + crumb + '<main class="main no-side with-crumb' + (def.acc ? ' acc-' + def.acc : '') + '">' + inner + '</main><div class="help-fab">' + I('headset') + '</div>' + dataSwitch();
     }
 
     var side = '<nav class="sidebar">' + app.nav.map(function (n) {
@@ -387,9 +406,10 @@
     var notes = '';
     if (cp.noRecipe.length) {
       var names = {};
-      cp.noRecipe.forEach(function (u) { names[u.item.name] = true; });
+      cp.noRecipe.forEach(function (u) { names[u.item.name] = u.item.posId; });
       notes += '<div class="cat-note warn no-print"><b>' + Object.keys(names).length + ' menu item' + (Object.keys(names).length === 1 ? ' has' : 's have') + ' no recipe</b>, so their prep is not counted: ' +
-        Object.keys(names).map(esc).join(', ') + '. Add the recipe in <b>Zip Inventory › Menu › Recipe</b>.</div>';
+        Object.keys(names).map(function (n) { return '<a class="lnk" href="#/inv/menu-item?id=' + encodeURIComponent(names[n]) + '&tab=recipe">' + esc(n) + '</a>'; }).join(', ') +
+        '. Add the recipe in <b>Zip Inventory › Menu › Recipe</b> (click a name).</div>';
     }
     return '<div class="cat-card">' + head + notes + (prep.catView === 'order' ? catByOrder(cp) : catByItem(cp)) + '</div>';
   }
@@ -428,7 +448,7 @@
         var preps = rec ? rec.map(function (l) {
           var calc = l.level === 1 ? it.qty + ' × ' + l.qty : 'in ' + l.via[l.via.length - 1];
           return '<div class="pl' + (l.level > 1 ? ' nested' : '') + '" style="--lv:' + (l.level - 1) + '"><span>' + (l.level > 1 ? '↳ ' : '') + esc(l.name) + '</span><b>' + qty(l.qty * it.qty) + '</b><span class="muted">' + esc(l.unit) + '</span><span class="muted calc">' + esc(calc) + '</span></div>';
-        }).join('') : '<div class="pl warn">No recipe - add it in Zip Inventory › Menu › Recipe</div>';
+        }).join('') : '<div class="pl warn">No recipe - <a href="#/inv/menu-item?id=' + encodeURIComponent(it.posId) + '&tab=recipe">add it in Zip Inventory › Menu › Recipe</a></div>';
         return '<tr><td class="left"><b>' + it.qty + ' ×</b> ' + esc(it.name) + '</td><td class="left">' + preps + '</td></tr>';
       }).join('');
       return '<div class="ord-block"><div class="ord-head"><b>' + esc(o.name) + '</b>' +
@@ -502,6 +522,7 @@
     var el = e.target.closest('[data-act]');
     var menu = document.getElementById('appMenu');
     if (!e.target.closest('.mi-pick')) renderResults(false);
+    if (!e.target.closest('.rc-pick')) EXT.closePick();
     if (menu && !e.target.closest('#appMenu')) menu.classList.remove('open');
     if (!el) return;
     var act = el.getAttribute('data-act');
@@ -537,10 +558,12 @@
       case 'view': prep.view = el.dataset.v; render(); break;
       case 'recal': toast('Sheet recalculated.'); render(); break;
       case 'print': window.print(); break;
+      default: EXT.click(act, el, e);
     }
   });
   document.addEventListener('focusin', function (e) { if (e.target.id === 'miQ') renderResults(true); });
   document.addEventListener('input', function (e) {
+    if (EXT.input(e)) return;
     if (e.target.id === 'miQ') { renderResults(true); return; }
     var mq = e.target.getAttribute && e.target.getAttribute('data-mi-qty');
     if (mq != null) {
@@ -560,12 +583,14 @@
     }
   });
   document.addEventListener('change', function (e) {
+    if (EXT.change(e)) return;
     if (e.target.id === 'miOnly') { renderResults(true); return; }
     var mq = e.target.getAttribute && e.target.getAttribute('data-mi-qty');
     if (mq != null && !(+e.target.value >= 1)) { drawerItems()[+mq].qty = 1; e.target.value = 1; syncAmount(); return; }
     if (e.target.id === 'prepDate' && e.target.value) { prep.date = e.target.value; render(); }
   });
   document.addEventListener('keydown', function (e) {
+    if (EXT.keydown(e)) return;
     if (e.key === 'Escape') {
       var r = document.getElementById('miResults');
       if (r && r.classList.contains('open')) { renderResults(false); return; }
