@@ -7,6 +7,8 @@ SELECT p.idenno               AS prep_id,
        p.prepfactorvalue      AS prep_factor,
        p.futuredaypartoffset  AS future_daypart_offset,
        p.batchlabel           AS batch_label,
+       p.isrecipeunitenabled  AS is_recipe_unit_enabled,
+       p.noofrecipeunitsinbatch AS recipe_units_in_batch,  -- batch size = prepBatchQnt(): enabled ? this : 1
        p.rptqnt               AS rpt_qnt,
        p.reportunitqnt        AS report_unit_qnt,
        bu_u.shortdesc         AS base_unit,

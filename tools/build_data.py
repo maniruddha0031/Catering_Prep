@@ -136,6 +136,8 @@ def main(src, out):
                 "station": r.get("prep_station"),
                 "unit": r.get("rpt_unit") or r.get("batch_label") or r.get("base_unit"),
                 "baseUnit": r.get("base_unit"),
+                # EOCustIngrPrep.prepBatchQnt(): recipe units in a batch when recipe unit is on, else 1
+                "batchSize": (num(r.get("recipe_units_in_batch")) or 1) if flag(r.get("is_recipe_unit_enabled")) else 1,
             }
             for r in found["prepItems"][1]
         ]

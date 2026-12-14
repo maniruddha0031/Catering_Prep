@@ -38,14 +38,17 @@
     { name: 'Pastry',        order: 4 }
   ];
   // perK = prep needed per $1,000 of forecasted sales (drives the sample prep sheet)
+  // batchSize = units one batch of the prep's own recipe makes (EOCustIngrPrep.prepBatchQnt(), default 1)
   var prepItems = [
-    { id: 'P-101', name: 'Bolognese Sauce',             station: 'Hot Line Prep', unit: 'QT',              perK: 1.10 },
+    { id: 'P-101', name: 'Bolognese Sauce',             station: 'Hot Line Prep', unit: 'QT',              perK: 1.10, batchSize: 4 },
     { id: 'P-102', name: 'Pomodoro Sauce',              station: 'Hot Line Prep', unit: 'QT',              perK: 1.35 },
     { id: 'P-103', name: 'Carbonara Sauce',             station: 'Hot Line Prep', unit: 'QT',              perK: 0.55 },
     { id: 'P-104', name: 'Short Rib Braise',            station: 'Hot Line Prep', unit: 'LB',              perK: 0.80 },
     { id: 'P-105', name: 'Chicken Meatball Prep',       station: 'Hot Line Prep', unit: 'Batch (30 pc)',   perK: 0.22 },
     { id: 'P-106', name: 'Roasted Chicken Breast',      station: 'Hot Line Prep', unit: 'LB',              perK: 0.95 },
     { id: 'P-107', name: 'Fried Eggplant Slices',       station: 'Hot Line Prep', unit: 'Sheet Pan',       perK: 0.30 },
+    { id: 'P-108', name: 'Bechamel',                    station: 'Hot Line Prep', unit: 'QT',              perK: 0.30, batchSize: 4 },
+    { id: 'P-109', name: 'Soffritto',                   station: 'Hot Line Prep', unit: 'QT',              perK: 0.25, batchSize: 2 },
     { id: 'P-201', name: 'Fresh Spaghetti',             station: 'Pasta Lab',     unit: 'LB',              perK: 2.40 },
     { id: 'P-202', name: 'Fresh Pappardelle',           station: 'Pasta Lab',     unit: 'LB',              perK: 0.90 },
     { id: 'P-203', name: 'Rigatoni (par-cooked)',       station: 'Pasta Lab',     unit: 'LB',              perK: 1.60 },
@@ -55,6 +58,7 @@
     { id: 'P-207', name: 'Lasagna Portions',            station: 'Pasta Lab',     unit: 'Hotel Pan',       perK: 0.18 },
     { id: 'P-208', name: 'Eggplant Parm Full Tray (catering)', station: 'Pasta Lab', unit: 'Tray',         perK: 0.00 },
     { id: 'P-209', name: 'Eggplant Parm Half Tray (catering)', station: 'Pasta Lab', unit: 'Tray',         perK: 0.00 },
+    { id: 'P-210', name: 'Fresh Lasagna Sheets',        station: 'Pasta Lab',     unit: 'LB',              perK: 0.20 },
     { id: 'P-301', name: 'Basil Pesto',                 station: 'Cold Prep',     unit: 'QT',              perK: 0.40 },
     { id: 'P-302', name: 'Caesar Dressing',             station: 'Cold Prep',     unit: 'QT',              perK: 0.45 },
     { id: 'P-303', name: 'Romaine Chopped',             station: 'Cold Prep',     unit: 'LB',              perK: 1.30 },
@@ -65,7 +69,9 @@
     { id: 'P-402', name: 'Tiramisu Half Tray (catering)', station: 'Pastry',      unit: 'Tray',            perK: 0.00 },
     { id: 'P-403', name: 'Tiramisu Portions',           station: 'Pastry',        unit: 'Hotel Pan',       perK: 0.15 },
     { id: 'P-404', name: 'Cannoli Filling',             station: 'Pastry',        unit: 'QT',              perK: 0.28 },
-    { id: 'P-405', name: 'Cannoli Shells',              station: 'Pastry',        unit: 'Each',            perK: 3.20 }
+    { id: 'P-405', name: 'Cannoli Shells',              station: 'Pastry',        unit: 'Each',            perK: 3.20 },
+    { id: 'P-406', name: 'Mascarpone Cream',            station: 'Pastry',        unit: 'QT',              perK: 0.20, batchSize: 4 },
+    { id: 'P-407', name: 'Espresso Soak',               station: 'Pastry',        unit: 'QT',              perK: 0.10, batchSize: 2 }
   ];
 
   // ---------- menu item recipes for the trays: posId -> prep lines (qty per 1 tray, in the prep unit) ----------
@@ -85,6 +91,18 @@
     'S-9013': [{ prepId: 'P-401', qty: 1 }],
     'S-9014': [{ prepId: 'P-402', qty: 1 }],
     'S-9015': [{ prepId: 'P-404', qty: 1 },   { prepId: 'P-405', qty: 24 }]
+  };
+
+  // ---------- prep recipes (PREP -> PREP), qty per ONE BATCH of the master prep ----------
+  // This is what makes prep nested: a Lasagna tray is itself made from Bolognese, Bechamel and sheets,
+  // and Bolognese is made from Soffritto. Ingredient lines are left out - they are not prep.
+  var prepRecipes = {
+    'P-205': [{ prepId: 'P-101', qty: 2 },    { prepId: 'P-108', qty: 1.5 },  { prepId: 'P-210', qty: 1.5 }, { prepId: 'P-305', qty: 0.25 }],
+    'P-206': [{ prepId: 'P-101', qty: 1 },    { prepId: 'P-108', qty: 0.75 }, { prepId: 'P-210', qty: 0.75 }, { prepId: 'P-305', qty: 0.15 }],
+    'P-208': [{ prepId: 'P-107', qty: 1 },    { prepId: 'P-102', qty: 1.5 },  { prepId: 'P-305', qty: 0.3 }],
+    'P-209': [{ prepId: 'P-107', qty: 0.5 },  { prepId: 'P-102', qty: 0.75 }, { prepId: 'P-305', qty: 0.15 }],
+    'P-101': [{ prepId: 'P-109', qty: 1 }],   // batch of 4 QT Bolognese needs 1 QT Soffritto
+    'P-402': [{ prepId: 'P-406', qty: 2 },    { prepId: 'P-407', qty: 0.5 }]
   };
 
   // ---------- prep sheet: 30 days back, 60 days ahead, relative to today ----------
@@ -111,6 +129,7 @@
     siteName: 'Demo Kitchen (Sample Data)',
     menuItems: menuItems,
     // MENU -> PREP rows, same fields as the real recipe export (03_recipes.csv)
+    // MENU -> PREP and PREP -> PREP rows
     recipes: Object.keys(trayRecipes).reduce(function (out, pos) {
       var m = menuItems.find(function (x) { return x.posId === pos; });
       trayRecipes[pos].forEach(function (l) {
@@ -118,8 +137,15 @@
         out.push({ masterType: 'MENU', masterId: pos, masterName: m.name, childType: 'PREP', childId: l.prepId, childName: pr.name, qty: l.qty, unit: pr.unit });
       });
       return out;
-    }, []),
-    prepItems: prepItems.map(function (p) { return { id: p.id, name: p.name, station: p.station, unit: p.unit }; }),
+    }, []).concat(Object.keys(prepRecipes).reduce(function (out, id) {
+      var m = prepItems.find(function (x) { return x.id === id; });
+      prepRecipes[id].forEach(function (l) {
+        var pr = prepItems.find(function (x) { return x.id === l.prepId; });
+        out.push({ masterType: 'PREP', masterId: id, masterName: m.name, childType: 'PREP', childId: l.prepId, childName: pr.name, qty: l.qty, unit: pr.unit });
+      });
+      return out;
+    }, [])),
+    prepItems: prepItems.map(function (p) { return { id: p.id, name: p.name, station: p.station, unit: p.unit, batchSize: p.batchSize || 1 }; }),
     stations: stations,
     dayparts: [{ name: 'Day', start: '00:00', end: '23:45' }],
     prepSheet: prepSheet,

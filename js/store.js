@@ -192,15 +192,44 @@ window.Store = (function () {
   var prepCat = {};
   prepCatalog.forEach(function (p) { prepCat[p.id] = p; });
 
-  // Which prep a menu item needs comes from its menu item RECIPE (Zip Inventory > Menu > Recipe,
-  // EOCustRecipe with a MENU master and PREP children) - the same recipe Prep & Pull uses for MENUITEM UPD.
-  // Direct PREP children only; qty is per 1 menu item. No separate mapping is kept.
-  var menuRecipes = {};
+  // Which prep a menu item needs comes from its RECIPE (Zip Inventory > Menu > Recipe, EOCustRecipe) -
+  // the same recipe Prep & Pull uses for MENUITEM UPD. No separate mapping is kept.
+  //
+  // Nested prep: a prep can have its own recipe with prep in it (Lasagna tray -> Bolognese -> Soffritto).
+  // EOCustFinalRecipe cannot give us those - RecipeExplodeService only stores the INGREDIENT leaves there.
+  // So we walk the EOCustRecipe tree the same way RecipeExplodeService.explode() does:
+  //   MENU child : need = parentQty * qnt
+  //   PREP child : need = parentQty * qnt, then its own recipe runs for need / batchSize batches
+  // and record every PREP we pass through (ingredients are skipped - they are not prep).
+  var recipeKids = {};            // 'MENU|pos' / 'PREP|id' -> [{ prepId, name, qty, unit }]
   (RAW.recipes || []).forEach(function (r) {
-    if (r.masterType !== 'MENU' || r.childType !== 'PREP') return;
-    (menuRecipes[String(r.masterId)] = menuRecipes[String(r.masterId)] || []).push({ prepId: String(r.childId), name: r.childName, qty: +r.qty || 0, unit: r.unit || '' });
+    if (r.childType !== 'PREP' || (r.masterType !== 'MENU' && r.masterType !== 'PREP')) return;
+    var k = r.masterType + '|' + r.masterId;
+    (recipeKids[k] = recipeKids[k] || []).push({ prepId: String(r.childId), name: r.childName, qty: +r.qty || 0, unit: r.unit || '' });
   });
-  function menuRecipe(pos) { return menuRecipes[String(pos)] || null; }
+  var batchOf = {};
+  (RAW.prepItems || []).forEach(function (p) { batchOf[String(p.id)] = +p.batchSize > 0 ? +p.batchSize : 1; });
+  function batchSize(id) { return batchOf[id] || 1; }
+
+  var MAX_DEPTH = 10;
+  // All prep needed for ONE of a menu item: [{ prepId, name, unit, qty, level (1 = direct), via: [names] }]
+  // null when the menu item has no recipe with prep in it.
+  function menuRecipe(pos) {
+    var top = recipeKids['MENU|' + pos];
+    if (!top) return null;
+    var out = [];
+    (function walk(kids, mult, level, via, seen) {
+      kids.forEach(function (c) {
+        if (seen.indexOf(c.prepId) >= 0) return;          // cycle guard, like RecipeExplodeService
+        var p = prepCat[c.prepId] || {};
+        var name = p.name || c.name || 'Prep ' + c.prepId, q = mult * c.qty;
+        out.push({ prepId: c.prepId, name: name, unit: p.unit || c.unit, qty: Math.round(q * 1000) / 1000, level: level, via: via });
+        var sub = recipeKids['PREP|' + c.prepId];
+        if (sub && level < MAX_DEPTH) walk(sub, q / batchSize(c.prepId), level + 1, via.concat(name), seen.concat(c.prepId));
+      });
+    })(top, 1, 1, [], []);
+    return out;
+  }
 
   // The day the kitchen preps an order = the day its EST. START TIME falls on.
   function prepDateOf(o) { var w = estWindow(o.when); return w ? isoDate(w.start) : o.when.slice(0, 10); }
@@ -216,9 +245,10 @@ window.Store = (function () {
         lines.forEach(function (l) {
           var p = prepCat[l.prepId] || { id: l.prepId, name: l.name || 'Prep ' + l.prepId, unit: l.unit };
           var r = rows[p.id] || (rows[p.id] = { prepId: p.id, name: p.name, station: p.station, unit: p.unit, needs: 0, breakdown: [] });
-          var q = l.qty * it.qty;
+          var q = Math.round(l.qty * it.qty * 1000) / 1000;
           r.needs = Math.round((r.needs + q) * 100) / 100;
-          r.breakdown.push({ orderId: o.id, orderName: o.name, item: it.name, trays: it.qty, perTray: l.qty, qty: q });
+          if (l.level > 1) r.nested = true;
+          r.breakdown.push({ orderId: o.id, orderName: o.name, item: it.name, trays: it.qty, perTray: l.qty, qty: q, level: l.level, via: l.via });
         });
       });
     });
@@ -246,7 +276,7 @@ window.Store = (function () {
 
   return {
     prepCatalog: prepCatalog, prep: function (id) { return prepCat[id]; },
-    menuRecipe: menuRecipe, prepDateOf: prepDateOf,
+    menuRecipe: menuRecipe, batchSize: batchSize, prepDateOf: prepDateOf,
     cateringPrep: cateringPrep, upcomingCatering: upcomingCatering,
     raw: RAW,
     mode: mode, hasReal: hasReal, setMode: setMode,

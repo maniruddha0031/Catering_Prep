@@ -350,9 +350,13 @@ textarea.input { height: 88px; padding: 12px 14px; resize: vertical; }
 .cat-card .table.ord { margin-top: 0; }
 .table.ord td { height: auto; padding: 6px 10px; vertical-align: top; }
 .table.ord td:first-child { padding-top: 9px; }
-.pl { display: grid; grid-template-columns: 1fr 70px 110px 70px; gap: 8px; padding: 3px 0; align-items: baseline; }
+.pl { display: grid; grid-template-columns: 1fr 64px 80px 250px; gap: 8px; padding: 3px 0; align-items: baseline; }
 .pl b { text-align: right; font-variant-numeric: tabular-nums; }
-.pl .calc { font-size: 10.5px; text-align: right; }
+.pl .calc { font-size: 10.5px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl.nested > span:first-child { padding-left: calc(14px * var(--lv, 1)); color: #3a4a5c; }
+.pl.nested { font-size: 12px; }
+.nest-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 4px; background: #efe8ff; color: var(--purple); font-size: 9.5px; font-weight: 700; letter-spacing: .3px; vertical-align: 1px; }
+.nest-in { font-size: 10.5px; color: #6b7785; margin-top: 1px; }
 .pl.warn { display: block; color: #b35c00; font-weight: 600; font-size: 12px; }
 .pl.warn a { color: var(--blue); }
 

@@ -375,7 +375,7 @@
   function cateringCard(cp) {
     var head = '<div class="cat-head">' +
       '<span class="sec-ic blue">' + I('utensils') + '</span><div><div class="t">Catering Prep <span class="new-tag">NEW</span></div>' +
-      '<div class="muted">Orders whose kitchen prep starts on ' + fmtDate(cp.date) + ' (EST. START TIME) · prep from each menu item\'s recipe (Zip Inventory › Menu › Recipe)</div></div><span class="spacer"></span>' +
+      '<div class="muted">Orders whose kitchen prep starts on ' + fmtDate(cp.date) + ' (EST. START TIME) · prep from each menu item\'s recipe, nested prep included (Zip Inventory › Menu › Recipe)</div></div><span class="spacer"></span>' +
       (cp.orders.length ? '<div class="pill-toggle sm no-print"><button class="' + (prep.catView === 'item' ? 'on' : '') + '" data-act="catview" data-v="item">By Prep Item</button>' +
         '<button class="' + (prep.catView === 'order' ? 'on' : '') + '" data-act="catview" data-v="order">By Order</button></div>' : '') +
       '</div>';
@@ -405,8 +405,12 @@
         var pq = Math.max(0, r.needs - (+r.onHand || 0));
         var byOrder = {};
         r.breakdown.forEach(function (b) { byOrder[b.orderName] = (byOrder[b.orderName] || 0) + b.qty; });
-        var tip = r.breakdown.map(function (b) { return b.orderName + ': ' + b.trays + ' x ' + b.item + ' x ' + b.perTray + ' = ' + qty(b.qty); }).join('\n');
-        return '<tr><td class="left">' + esc(r.name) + '</td><td class="left">' + esc(r.unit) + '</td>' +
+        var tip = r.breakdown.map(function (b) { return b.orderName + ': ' + b.trays + ' x ' + b.item + (b.via.length ? ' > ' + b.via.join(' > ') : '') + ' x ' + b.perTray + ' = ' + qty(b.qty); }).join('\n');
+        var parents = {};
+        r.breakdown.forEach(function (b) { if (b.via.length) parents[b.via[b.via.length - 1]] = true; });
+        var inside = Object.keys(parents);
+        var direct = r.breakdown.some(function (b) { return !b.via.length; });
+        return '<tr><td class="left">' + esc(r.name) + (inside.length ? ' <span class="nest-tag" title="Made as part of another prep\'s recipe">NESTED</span><div class="nest-in">' + (direct ? 'direct + ' : '') + 'in ' + inside.map(esc).join(', ') + '</div>' : '') + '</td><td class="left">' + esc(r.unit) + '</td>' +
           '<td class="num" title="' + esc(tip) + '"><b>' + qty(r.needs) + '</b></td>' +
           '<td><input class="qty" type="number" step="0.01" min="0" data-oh="' + esc(r.key) + '" value="' + (+r.onHand || 0) + '"></td>' +
           '<td class="num" data-pq="' + esc(r.key) + '" data-needs="' + r.needs + '">' + qty(pq) + '</td>' +
@@ -422,8 +426,8 @@
       var lines = (o.items || []).map(function (it) {
         var rec = S.menuRecipe(it.posId);
         var preps = rec ? rec.map(function (l) {
-          var p = S.prep(l.prepId) || { name: l.name || 'Prep ' + l.prepId, unit: l.unit };
-          return '<div class="pl"><span>' + esc(p.name) + '</span><b>' + qty(l.qty * it.qty) + '</b><span class="muted">' + esc(p.unit) + '</span><span class="muted calc">' + it.qty + ' × ' + l.qty + '</span></div>';
+          var calc = l.level === 1 ? it.qty + ' × ' + l.qty : 'in ' + l.via[l.via.length - 1];
+          return '<div class="pl' + (l.level > 1 ? ' nested' : '') + '" style="--lv:' + (l.level - 1) + '"><span>' + (l.level > 1 ? '↳ ' : '') + esc(l.name) + '</span><b>' + qty(l.qty * it.qty) + '</b><span class="muted">' + esc(l.unit) + '</span><span class="muted calc">' + esc(calc) + '</span></div>';
         }).join('') : '<div class="pl warn">No recipe - add it in Zip Inventory › Menu › Recipe</div>';
         return '<tr><td class="left"><b>' + it.qty + ' ×</b> ' + esc(it.name) + '</td><td class="left">' + preps + '</td></tr>';
       }).join('');
@@ -431,7 +435,7 @@
         '<span>' + I('clock', 'sm') + 'Event ' + fmtDate(o.when.slice(0, 10)) + ' ' + fmtTime(when) + '</span>' +
         '<span class="win">Prep ' + fmtTime(w.start) + ' – ' + fmtTime(w.end) + '</span><span class="spacer"></span><b>' + money(o.amount) + '</b>' +
         '<a class="icon-btn edit no-print" title="Open in Catering Sales" href="?open=' + esc(o.id) + '#/forecast/catering">' + I('pencil', 'sm') + '</a></div>' +
-        (lines ? '<table class="table ord"><colgroup><col style="width:38%"><col></colgroup><thead><tr><th class="left">Menu Item</th><th class="left">Prep for this order (from the menu item recipe)</th></tr></thead><tbody>' + lines + '</tbody></table>'
+        (lines ? '<table class="table ord"><colgroup><col style="width:38%"><col></colgroup><thead><tr><th class="left">Menu Item</th><th class="left">Prep for this order (from the menu item recipe, nested prep indented)</th></tr></thead><tbody>' + lines + '</tbody></table>'
                : '<div class="cat-empty">This order has no menu items - only an amount.</div>') + '</div>';
     }).join('');
   }
