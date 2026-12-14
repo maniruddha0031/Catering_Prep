@@ -74,7 +74,7 @@ window.Store = (function () {
       { id: 'c1', when: at(1, 12, 0),  name: 'Lakeview Office Lunch',    email: 'events@lakeview.example.com', phone: '(312) 555-0141', amount: 640,  notes: 'Delivery to 4th floor reception.' },
       { id: 'c2', when: at(2, 18, 0),  name: 'Riverside Wedding',        email: 'planner@riverside.example.com', phone: '(312) 555-0187', amount: 2150, notes: '' },
       { id: 'c3', when: at(2, 11, 30), name: 'Lincoln School PTA',       email: 'pta@lincoln.example.com', phone: '', amount: 420, notes: 'Vegetarian options needed.' },
-      { id: 'c4', when: at(5, 19, 0),  name: 'Northside Birthday Party', email: '', phone: '(773) 555-0112', amount: 980, notes: '' }
+      { id: 'c4', when: at(5, 20, 30),  name: 'Northside Birthday Party', email: '', phone: '(773) 555-0112', amount: 980, notes: '' }
     ]);
   }
   function withItems(list) {
@@ -131,6 +131,38 @@ window.Store = (function () {
     return { start: start, end: end };
   }
 
+  // ---------- dayparts (Zip Prep & Pull > Daypart) ----------
+  // start/end come as minutes (real export) or "hh:mm" (sample). Sorted by start.
+  function toMin(v) { if (v == null || v === '') return null; return typeof v === 'number' ? v : hhmmToMin(v); }
+  var dayparts = (RAW.dayparts || []).filter(function (d) { return d.active !== false; }).map(function (d) {
+    var st = toMin(d.start), en = toMin(d.end);
+    return { name: d.name, start: st == null ? 0 : st, end: en == null ? 1439 : en };
+  }).sort(function (a, b) { return a.start - b.start; });
+  if (!dayparts.length) dayparts = [{ name: 'Full Day', start: 0, end: 1439 }];
+  function minOf(d) { return d.getHours() * 60 + d.getMinutes(); }
+  // site-local time (the top bar shows America/Los Angeles)
+  function siteNowMin() {
+    var t = new Date().toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour12: false, hour: '2-digit', minute: '2-digit' }).split(':');
+    return (+t[0] % 24) * 60 + (+t[1] || 0);
+  }
+  // Daypart View shows "what to do now": the daypart running now; between dayparts, the next one; after the last, the last.
+  function currentDaypart() {
+    var m = siteNowMin();
+    return dayparts.find(function (d) { return m >= d.start && m <= d.end; }) ||
+      dayparts.find(function (d) { return d.start > m; }) || dayparts[dayparts.length - 1];
+  }
+  // The daypart a catering order must be READY BY on its prep day: the daypart holding its EST. END
+  // (event - completion offset); in a gap, the last daypart that started before it (prep has to be done there);
+  // before the first daypart, the first. EST. END on a later day than the prep day -> the last daypart.
+  function readyDaypart(o) {
+    var w = estWindow(o.when);
+    if (!w) return { dp: dayparts[0], end: null };
+    var crossed = isoDate(w.end) > isoDate(w.start), m = crossed ? 1439 : minOf(w.end);
+    var dp = dayparts.find(function (d) { return m >= d.start && m <= d.end; }) ||
+      dayparts.filter(function (d) { return d.start <= m; }).pop() || dayparts[0];
+    return { dp: dp, end: w.end, early: m < dayparts[0].start };
+  }
+
   // ---------- prep sheet ----------
   var stationOrder = {};
   (RAW.stations || []).forEach(function (s) { stationOrder[s.name] = s.order; });
@@ -169,8 +201,9 @@ window.Store = (function () {
         onHand: state.onHand[ohKey] != null ? state.onHand[ohKey] : r.onhandQty
       });
     });
-    var first = rows[0] || {};
-    return { items: items, dayFctSales: first.dayFctSales || 0, daypartFctSales: first.daypartFctSales || 0, projected: projected };
+    var first = rows[0] || {}, dpSales = {};
+    rows.forEach(function (r) { if (dpSales[r.daypart] == null) dpSales[r.daypart] = r.daypartFctSales || 0; });
+    return { items: items, dayFctSales: first.dayFctSales || 0, daypartFctSales: first.daypartFctSales || 0, dpSales: dpSales, projected: projected };
   }
   function setOnHand(key, v) { state.onHand[key] = v; save(); }
 
@@ -326,8 +359,17 @@ window.Store = (function () {
   function prepDateOf(o) { var w = estWindow(o.when); return w ? isoDate(w.start) : o.when.slice(0, 10); }
 
   // Catering prep for one prep date: rows per prep item with a per-order breakdown.
-  function cateringPrep(date) {
-    var list = orders().filter(function (o) { return prepDateOf(o) === date; });
+  // dpName = only orders that must be ready by that daypart (Daypart View); omit for the whole day.
+  function cateringPrep(date, dpName) {
+    var all = orders().filter(function (o) { return prepDateOf(o) === date; }).map(function (o) {
+      var r = readyDaypart(o);
+      return Object.assign({}, o, { readyDp: r.dp.name, readyBy: r.end, readyEarly: r.early });
+    });
+    var byDp = dayparts.map(function (d) {
+      var l = all.filter(function (o) { return o.readyDp === d.name; });
+      return { name: d.name, start: d.start, end: d.end, count: l.length, sales: l.reduce(function (t, o) { return t + (+o.amount || 0); }, 0) };
+    });
+    var list = dpName ? all.filter(function (o) { return o.readyDp === dpName; }) : all;
     var rows = {}, noRecipe = [];
     list.forEach(function (o) {
       (o.items || []).forEach(function (it) {
@@ -335,7 +377,8 @@ window.Store = (function () {
         if (!lines) { noRecipe.push({ order: o, item: it }); return; }
         lines.forEach(function (l) {
           var p = prepCat[l.prepId] || { id: l.prepId, name: l.name || 'Prep ' + l.prepId, unit: l.unit };
-          var r = rows[p.id] || (rows[p.id] = { prepId: p.id, name: p.name, station: p.station, unit: p.unit, needs: 0, breakdown: [] });
+          var rk = o.readyDp + '|' + p.id;
+          var r = rows[rk] || (rows[rk] = { prepId: p.id, daypart: o.readyDp, name: p.name, station: p.station, unit: p.unit, needs: 0, breakdown: [] });
           var q = Math.round(l.qty * it.qty * 1000) / 1000;
           r.needs = Math.round((r.needs + q) * 100) / 100;
           if (l.level > 1) r.nested = true;
@@ -344,13 +387,13 @@ window.Store = (function () {
       });
     });
     var out = Object.keys(rows).map(function (k) {
-      var r = rows[k], key = 'cat|' + date + '|' + r.prepId;
+      var r = rows[k], key = 'cat|' + date + '|' + r.daypart + '|' + r.prepId;
       r.key = key;
       r.onHand = state.onHand[key] || 0;
       return r;
     });
     return {
-      date: date, orders: list, rows: out, noRecipe: noRecipe,
+      date: date, orders: list, allOrders: all, byDp: byDp, rows: out, noRecipe: noRecipe,
       sales: list.reduce(function (t, o) { return t + (+o.amount || 0); }, 0)
     };
   }
@@ -382,7 +425,7 @@ window.Store = (function () {
     menu: menu, menuItem: function (pos) { return menuByPos[String(pos)]; }, searchMenu: searchMenu, itemsTotal: itemsTotal, isCateringItem: isCateringItem,
     orders: orders, upsertOrder: upsertOrder, deleteOrder: deleteOrder, estWindow: estWindow,
     prepSheet: prepSheet, setOnHand: setOnHand, stationOrder: stationOrder,
-    dayparts: RAW.dayparts || [{ name: 'Full Day' }],
+    dayparts: dayparts, currentDaypart: currentDaypart, readyDaypart: readyDaypart,
     reset: reset
   };
 })();

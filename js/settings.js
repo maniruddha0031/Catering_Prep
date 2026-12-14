@@ -285,10 +285,13 @@ window.PmixSettings = function (ctx) {
     return simpleCard('Prep Stations', 'Setup your Organization Prep Stations', [['Prep Stations', 'left'], ['Order'], ['Prep Items'], ['Action(s)']], rows);
   }
   function renderDayparts() {
-    var rows = (S.raw.dayparts || []).map(function (d) {
-      return '<tr><td class="left">' + esc(d.name) + '</td><td>' + esc(d.start || '-') + '</td><td>' + esc(d.end || '-') + '</td><td>' + I('pencil', 'sm') + '</td></tr>';
+    function fm(m) { var h = Math.floor(m / 60) % 24; return (h % 12 || 12) + ':' + S.pad(m % 60) + (h >= 12 ? 'p' : 'a'); }
+    var now = S.currentDaypart().name;
+    var rows = S.dayparts.map(function (d) {
+      return '<tr><td class="left">' + esc(d.name) + (d.name === now ? ' <span class="cat-tag">NOW</span>' : '') + '</td><td class="left">' + fm(d.start) + '</td><td class="left">' + fm(d.end) + '</td>' +
+        '<td><span class="icon-btn edit">' + I('pencil', 'sm') + '</span> <span class="mini-sw on"></span></td></tr>';
     });
-    return simpleCard('Daypart', 'Setup your Organization Daypart', [['Daypart Name', 'left'], ['Daypart Start Time'], ['Daypart End Time'], ['Action(s)']], rows);
+    return simpleCard('Daypart', 'Setup your Organization Daypart. The Prep Sheet shows one column group per daypart (Day View) or only the current one (Daypart View); catering is shown under the daypart it must be ready by.', [['Daypart Name', 'left'], ['Daypart Start Time', 'left'], ['Daypart End Time', 'left'], ['Action(s)']], rows);
   }
   function simpleCard(title, desc, head, rows) {
     return '<section class="card set-card"><div class="card-head"><h1>' + title + '</h1><span class="spacer"></span><button class="btn primary" data-act="na">' + I('plus', 'sm') + 'Add</button></div>' +

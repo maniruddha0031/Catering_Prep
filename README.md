@@ -15,7 +15,7 @@ No build step: open `index.html` in a browser.
 | App Settings › Zip Forecasting (hub) | `index.html#/forecast/hub` |
 | Zip Forecasting › Catering Sales | `index.html#/forecast/catering`. Demo links: `?open=add` opens the Add drawer, `?open=c2` opens order c2 for edit, and adding `&mi=lasagna` also searches the menu |
 | App Settings › Zip Forecasting › Forecast Settings | `index.html#/forecast/settings` |
-| Zip Prep & Pull › Prep Sheet | `index.html#/prep/sheet`. Demo: `?day=2` opens the sheet 2 days ahead, and `&cat=order` shows the By Order view |
+| Zip Prep & Pull › Prep Sheet | `index.html#/prep/sheet`. Demo: `?day=2` opens the sheet 2 days ahead, `&cat=order` shows the By Order view, and `&view=daypart&dp=Lunch` opens the Daypart View on Lunch |
 
 The app opens on the landing page. Click the logo to return to it. Switch apps or open App Settings from **My App ▾** in the top bar. **Reset demo data** there clears what the demo saved in the browser.
 
@@ -58,6 +58,14 @@ Catering orders in the demo are invented (example.com contacts); no real custome
   - **Prep item › General › Batch & Recipe Unit**: Enable Recipe Unit, Recipe Unit, and No. of Recipe Units in a Batch, giving batch size = `prepBatchQnt()`. This drives how nested prep is scaled.
   - **Ingredient Usage**: ingredients for 1 item through every prep level, with cost. This is the same explosion `RecipeExplodeService` uses for `EOCustFinalRecipe`.
   - Real data: batch sizes are not exported yet (query 04 now selects them), so they are 1. When a nested prep's parent has batch size 1, the recipe preview warns and links to that prep's General tab.
+- [x] Dayparts on the Prep Sheet (as in the live app)
+  - Sample data has 4 dayparts, the same as the live Daypart screen: Morning 2:00a–6:00a, Breakfast 7:00a–10:00a, Lunch 11:00a–4:00p, Dinner 7:00p–11:00p. Each has its own share of the day's forecast and its own needs. Some preps are only in some dayparts and show "-" in the others.
+  - **Day View**: the Forecasted Sales card, then one card per daypart. The Daily Prep table has one Needs / On Hand / Prep Qty group per daypart.
+  - **Daypart View**: only the **current** daypart, by site time (America/Los Angeles). Between dayparts it is the next one, which is why 06:59 shows Breakfast. A picker next to the toggle lets you look at another daypart, and "(now)" marks the current one.
+  - **Catering by daypart.** Each order is shown under the daypart it must be **ready by**: the daypart that holds its EST. END (event time − completion offset, from Forecast Settings). If EST. END falls between dayparts, the order goes under the last daypart that started before it. For example, a 6:00 PM event with a 1 h offset is ready by 5:00 PM, so it goes under Lunch. If EST. END is before the first daypart, the order is shown under the first one with a warning.
+    - Day View: a "Ready by" strip with order count and $ per daypart. By Prep Item is grouped "READY BY LUNCH …". By Order shows a "Ready by Lunch" chip on each order.
+    - Daypart View: only the catering that must be ready by that daypart. Click a daypart chip to open it.
+  - Real data has a single "Full Day" daypart, so it shows one group.
 - [x] Phase 3 — Prep & Pull
   - **Prep Sheet**
     - A third KPI card shows the day's catering sales and order count.

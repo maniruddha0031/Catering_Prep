@@ -165,6 +165,18 @@
   var weekdaySales = [8600, 6200, 6400, 6900, 7400, 9800, 11200]; // Sun..Sat
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  // Dayparts as set up in Zip Prep & Pull > Daypart (same as the live screenshot). share = part of the day's sales.
+  var dayparts = [
+    { name: 'Morning',   start: '02:00', end: '06:00', share: 0.234 },
+    { name: 'Breakfast', start: '07:00', end: '10:00', share: 0.193 },
+    { name: 'Lunch',     start: '11:00', end: '16:00', share: 0.374 },
+    { name: 'Dinner',    start: '19:00', end: '23:00', share: 0.199 }
+  ];
+  // A few prep items are only prepped in some dayparts (the others show "-" on the sheet, as in the live app)
+  var onlyIn = {
+    'P-306': ['Morning'], 'P-401': ['Morning'], 'P-405': ['Morning'], 'P-109': ['Morning', 'Lunch'],
+    'P-303': ['Breakfast', 'Lunch', 'Dinner'], 'P-304': ['Lunch', 'Dinner'], 'P-302': ['Lunch', 'Dinner']
+  };
   var prepSheet = [];
   var base = new Date(); base.setHours(0, 0, 0, 0);
   for (var off = -30; off <= 60; off++) {
@@ -172,11 +184,15 @@
     // small, stable wobble per date so days don't look identical
     var wobble = 1 + (((d.getDate() * 37 + d.getMonth() * 11) % 13) - 6) / 100;
     var sales = Math.round(weekdaySales[d.getDay()] * wobble * 100) / 100;
-    prepItems.forEach(function (p) {
-      prepSheet.push({
-        date: iso(d), daypart: 'Day', prepId: p.id, prepName: p.name,
-        neededQty: Math.round(p.perK * sales / 1000 * 100) / 100,
-        onhandQty: 0, dayFctSales: sales, daypartFctSales: sales
+    dayparts.forEach(function (dp) {
+      var dpSales = Math.round(sales * dp.share * 100) / 100;
+      prepItems.forEach(function (p) {
+        if (onlyIn[p.id] && onlyIn[p.id].indexOf(dp.name) < 0) return;
+        prepSheet.push({
+          date: iso(d), daypart: dp.name, prepId: p.id, prepName: p.name,
+          neededQty: Math.round(p.perK * dpSales / 1000 * 100) / 100,
+          onhandQty: 0, dayFctSales: sales, daypartFctSales: dpSales
+        });
       });
     });
   }
@@ -211,7 +227,7 @@
     ingredients: ingredients,
     prepItems: prepItems.map(function (p) { return { id: p.id, name: p.name, station: p.station, unit: p.unit, batchSize: p.batchSize || 1 }; }),
     stations: stations,
-    dayparts: [{ name: 'Day', start: '00:00', end: '23:45' }],
+    dayparts: dayparts.map(function (d) { return { name: d.name, start: d.start, end: d.end, active: true }; }),
     prepSheet: prepSheet,
     cateringSettings: { enabled: true, prepTime: '04:00', completionOffset: '01:00' },
     missing: []
