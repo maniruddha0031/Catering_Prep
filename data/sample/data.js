@@ -1,6 +1,6 @@
 // SAMPLE data set - invented for the prototype. No customer data in this file; it is safe to commit.
-// Same shape as data/real/data.js (written by tools/build_data.py), plus `cateringMap`, which the
-// real customer does not have yet (no tray -> prep link exists in production).
+// Same shape as data/real/data.js (written by tools/build_data.py). Catering trays have menu item
+// recipes (MENU -> PREP), as set up in Zip Inventory > Menu > Recipe - that is where catering prep comes from.
 (function () {
   // ---------- menu (prices in cents, like EOCustMenuItem.lastPrice) ----------
   var menuItems = [
@@ -68,8 +68,8 @@
     { id: 'P-405', name: 'Cannoli Shells',              station: 'Pastry',        unit: 'Each',            perK: 3.20 }
   ];
 
-  // ---------- catering tray -> prep (what Phase 2/3 will use) ----------
-  var cateringMap = {
+  // ---------- menu item recipes for the trays: posId -> prep lines (qty per 1 tray, in the prep unit) ----------
+  var trayRecipes = {
     'S-9001': [{ prepId: 'P-205', qty: 1 }],
     'S-9002': [{ prepId: 'P-206', qty: 1 }],
     'S-9003': [{ prepId: 'P-208', qty: 1 }],
@@ -110,13 +110,20 @@
   window.PMIX_SAMPLE = {
     siteName: 'Demo Kitchen (Sample Data)',
     menuItems: menuItems,
-    recipes: [],
+    // MENU -> PREP rows, same fields as the real recipe export (03_recipes.csv)
+    recipes: Object.keys(trayRecipes).reduce(function (out, pos) {
+      var m = menuItems.find(function (x) { return x.posId === pos; });
+      trayRecipes[pos].forEach(function (l) {
+        var pr = prepItems.find(function (x) { return x.id === l.prepId; });
+        out.push({ masterType: 'MENU', masterId: pos, masterName: m.name, childType: 'PREP', childId: l.prepId, childName: pr.name, qty: l.qty, unit: pr.unit });
+      });
+      return out;
+    }, []),
     prepItems: prepItems.map(function (p) { return { id: p.id, name: p.name, station: p.station, unit: p.unit }; }),
     stations: stations,
     dayparts: [{ name: 'Day', start: '00:00', end: '23:45' }],
     prepSheet: prepSheet,
     cateringSettings: { enabled: true, prepTime: '04:00', completionOffset: '01:00' },
-    cateringMap: cateringMap,
     missing: []
   };
 })();

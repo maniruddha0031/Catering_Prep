@@ -10,8 +10,6 @@ No build step: open `index.html` in a browser.
 | Zip Forecasting › Catering Sales | `index.html#/forecast/catering`. Demo links: `?open=add` opens the Add drawer, `?open=c2` opens order c2 for edit, and adding `&mi=lasagna` also searches the menu |
 | App Settings › Zip Forecasting › Forecast Settings | `index.html#/forecast/settings` |
 | Zip Prep & Pull › Prep Sheet | `index.html#/prep/sheet`. Demo: `?day=2` opens the sheet 2 days ahead, and `&cat=order` shows the By Order view |
-| App Settings › Zip Prep & Pull | `index.html#/prep/settings` |
-| App Settings › Zip Prep & Pull › Catering Prep Mapping | `index.html#/prep/mapping` |
 
 Switch apps from **My App ▾** in the top bar. **Reset demo data** there clears what the demo saved in the browser.
 
@@ -19,7 +17,7 @@ Switch apps from **My App ▾** in the top bar. **Reset demo data** there clears
 
 The dashed **DATA** pill at the bottom right is for the prototype only and is not part of the real app.
 
-- **Sample** loads `data/sample/data.js`. This is an invented kitchen ("Demo Kitchen") with full prep needs, stations, units, catering trays with prices, and a tray → prep mapping. It is safe to commit. This is the default.
+- **Sample** loads `data/sample/data.js`. This is an invented kitchen ("Demo Kitchen") with full prep needs, stations, units, catering trays with prices, and a menu item recipe (tray → prep) for every tray. It is safe to commit. This is the default.
 - **Real Data** loads `data/real/data.js`, generated from the production CSVs. It is git-ignored. The button is disabled when that file is missing.
 
 You can also set the source from the URL with `index.html?data=sample#/prep/sheet` or `?data=real`. The choice is remembered in the browser. Each data set keeps its own demo orders and on-hand values.
@@ -54,9 +52,9 @@ Catering orders in the demo are invented (example.com contacts); no real custome
       - *By Prep Item*: needs, on hand, prep qty, and which orders each prep is for.
       - *By Order*: each order's event time, prep window, and menu item → prep lines with the math (trays × per tray).
   - **Prep date** is the day of the order's EST. START TIME (event time − completion offset − preparation time), taken from Forecast Settings.
-  - **Catering Prep Mapping** (App Settings › Zip Prep & Pull, new tile): for each catering menu item, the prep items and qty per tray.
-    - Status: *Sample* (sample data), *Suggested* (real data, matched by name; qty half tray = 1, full = 2, **to be confirmed by the kitchen**), *Confirmed* (saved), or *Not mapped*.
-    - Menu items with no mapping are listed as warnings on the Prep Sheet, with a link that opens the mapping for that item.
+  - **Where the prep comes from:** each menu item's **recipe** in Zip Inventory › Menu › Recipe (`EOCustRecipe`, MENU → PREP lines), the same recipe Prep & Pull already uses for MENUITEM UPD. Catering prep = qty ordered × recipe qty of each prep. There is no separate mapping setup.
+    - A menu item without a recipe is listed as a warning on the Prep Sheet ("Add the recipe in Zip Inventory › Menu › Recipe"), and its prep is not counted.
+    - The real customer has no menu item recipes yet, so in Real Data mode the section only shows these warnings. Sample data has recipes for every tray.
 
 ## Data
 

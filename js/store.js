@@ -89,7 +89,7 @@ window.Store = (function () {
   function load() {
     try {
       var s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.orders) { s.map = s.map || {}; return s; }
+      if (s && s.orders) return s;
     } catch (e) { /* fall through */ }
     var cs = RAW.cateringSettings || {};
     return {
@@ -101,8 +101,7 @@ window.Store = (function () {
         prepTime: cs.prepTime || '04:00',
         completionOffset: cs.completionOffset || '01:00'
       },
-      onHand: {},
-      map: {}          // tray -> prep mapping saved on the Catering Prep Mapping screen
+      onHand: {}
     };
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -192,56 +191,16 @@ window.Store = (function () {
   })();
   var prepCat = {};
   prepCatalog.forEach(function (p) { prepCat[p.id] = p; });
-  function prepByName(rx) { return prepCatalog.find(function (p) { return rx.test(p.name); }); }
 
-  // Default tray -> prep mapping.
-  //  sample: data/sample/data.js `cateringMap` (invented)
-  //  real:   the customer has none, so it is SUGGESTED by matching tray names to prep names.
-  //          Quantities are guesses ("half" tray = 1 unit, "Full Tray" = 2) for the kitchen to confirm.
-  var REAL_RULES = [
-    // trays the kitchen already preps as whole catering trays
-    [/lasagna.*full tray/i,            [[/^lasagna full tray/i, 1]], true],
-    [/lasagna/i,                       [[/^lasagna half tray/i, 1]], true],
-    [/eggplant parm.*full tray/i,      [[/eggplant parmigiana full tray/i, 1]], true],
-    [/eggplant parm/i,                 [[/eggplant parmigiana half tray/i, 1]], true],
-    [/tiramisu.*full tray/i,           [[/tiramisu full tray/i, 1]], true],
-    [/tiramisu/i,                      [[/tiramisu half tray/i, 1]], true],
-    // pasta trays: sauce + pasta pan
-    [/bolognese/i,                     [[/^bolognese sauce/i, 1], [/classic spaghetti pan/i, 2]]],
-    [/^carbonara (tray|- full)/i,      [[/^carbonara sauce/i, 1], [/guanciale \(cut\)/i, 0.5], [/classic spaghetti pan/i, 2]]],
-    [/^pomodoro/i,                     [[/^pomodoro sauce/i, 1], [/classic fusilloni pan/i, 2]]],
-    [/^arrabbiata/i,                   [[/^pomodoro sauce/i, 1], [/classic casarecce pan/i, 2]]],
-    [/basil pesto/i,                   [[/basil pesto sauce/i, 1], [/classic casarecce pan/i, 2]]],
-    [/short rib/i,                     [[/short rib sauce/i, 1], [/egg-dough fettuccine pan/i, 2]]],
-    [/mushroom/i,                      [[/^mushroom sauce/i, 1], [/classic radiatori/i, 2]]],
-    [/^kid sauce/i,                    [[/^pomodoro sauce/i, 0.5], [/classic spaghetti pan/i, 1]]],
-    [/ravioli/i,                       [[/ravioli spinach/i, 1], [/sage pan/i, 0.5]]],
-    [/^polpette/i,                     [[/^polpette prep/i, 1], [/polpette sauce/i, 1]]],
-    [/chicken meatball/i,              [[/chicken meatball prep/i, 1]]],
-    [/cannolo/i,                       [[/cannoli filling/i, 1]]],
-    [/focaccia/i,                      [[/par-baked focaccia/i, 1]]],
-    [/suppli/i,                        [[/suppli/i, 1]]],
-    [/sausage/i,                       [[/^pork sausage/i, 1]]],
-    [/burrata/i,                       [[/burrata 4oz/i, 1]]]
-  ];
-  var defaultMap = {};
-  if (RAW.cateringMap) {
-    Object.keys(RAW.cateringMap).forEach(function (pos) { defaultMap[pos] = { lines: RAW.cateringMap[pos], status: 'sample' }; });
-  } else {
-    menu.filter(isCateringItem).forEach(function (m) {
-      var rule = REAL_RULES.find(function (r) { return r[0].test(m.name); });
-      if (!rule) return;
-      var mult = (!rule[2] && /full tray/i.test(m.name)) ? 2 : 1;
-      var lines = rule[1].map(function (l) { var p = prepByName(l[0]); return p ? { prepId: p.id, qty: l[1] * mult } : null; }).filter(Boolean);
-      if (lines.length) defaultMap[m.posId] = { lines: lines, status: 'suggested' };
-    });
-  }
-  function mapping(pos) { return (state.map && state.map[pos]) || defaultMap[pos] || null; }
-  function saveMapping(pos, lines) {
-    state.map = state.map || {};
-    state.map[pos] = { lines: lines, status: lines.length ? 'confirmed' : 'none' };
-    save();
-  }
+  // Which prep a menu item needs comes from its menu item RECIPE (Zip Inventory > Menu > Recipe,
+  // EOCustRecipe with a MENU master and PREP children) - the same recipe Prep & Pull uses for MENUITEM UPD.
+  // Direct PREP children only; qty is per 1 menu item. No separate mapping is kept.
+  var menuRecipes = {};
+  (RAW.recipes || []).forEach(function (r) {
+    if (r.masterType !== 'MENU' || r.childType !== 'PREP') return;
+    (menuRecipes[String(r.masterId)] = menuRecipes[String(r.masterId)] || []).push({ prepId: String(r.childId), name: r.childName, qty: +r.qty || 0, unit: r.unit || '' });
+  });
+  function menuRecipe(pos) { return menuRecipes[String(pos)] || null; }
 
   // The day the kitchen preps an order = the day its EST. START TIME falls on.
   function prepDateOf(o) { var w = estWindow(o.when); return w ? isoDate(w.start) : o.when.slice(0, 10); }
@@ -249,17 +208,17 @@ window.Store = (function () {
   // Catering prep for one prep date: rows per prep item with a per-order breakdown.
   function cateringPrep(date) {
     var list = orders().filter(function (o) { return prepDateOf(o) === date; });
-    var rows = {}, unmapped = [];
+    var rows = {}, noRecipe = [];
     list.forEach(function (o) {
       (o.items || []).forEach(function (it) {
-        var mp = mapping(it.posId);
-        if (!mp || !mp.lines.length) { unmapped.push({ order: o, item: it }); return; }
-        mp.lines.forEach(function (l) {
-          var p = prepCat[l.prepId] || { id: l.prepId, name: 'Prep ' + l.prepId, unit: '' };
+        var lines = menuRecipe(it.posId);
+        if (!lines) { noRecipe.push({ order: o, item: it }); return; }
+        lines.forEach(function (l) {
+          var p = prepCat[l.prepId] || { id: l.prepId, name: l.name || 'Prep ' + l.prepId, unit: l.unit };
           var r = rows[p.id] || (rows[p.id] = { prepId: p.id, name: p.name, station: p.station, unit: p.unit, needs: 0, breakdown: [] });
           var q = l.qty * it.qty;
           r.needs = Math.round((r.needs + q) * 100) / 100;
-          r.breakdown.push({ orderId: o.id, orderName: o.name, item: it.name, trays: it.qty, perTray: l.qty, qty: q, status: mp.status });
+          r.breakdown.push({ orderId: o.id, orderName: o.name, item: it.name, trays: it.qty, perTray: l.qty, qty: q });
         });
       });
     });
@@ -270,9 +229,8 @@ window.Store = (function () {
       return r;
     });
     return {
-      date: date, orders: list, rows: out, unmapped: unmapped,
-      sales: list.reduce(function (t, o) { return t + (+o.amount || 0); }, 0),
-      suggested: out.some(function (r) { return r.breakdown.some(function (b) { return b.status !== 'confirmed'; }); })
+      date: date, orders: list, rows: out, noRecipe: noRecipe,
+      sales: list.reduce(function (t, o) { return t + (+o.amount || 0); }, 0)
     };
   }
   // Orders by prep date for the days starting at `from`.
@@ -288,7 +246,7 @@ window.Store = (function () {
 
   return {
     prepCatalog: prepCatalog, prep: function (id) { return prepCat[id]; },
-    mapping: mapping, saveMapping: saveMapping, prepDateOf: prepDateOf,
+    menuRecipe: menuRecipe, prepDateOf: prepDateOf,
     cateringPrep: cateringPrep, upcomingCatering: upcomingCatering,
     raw: RAW,
     mode: mode, hasReal: hasReal, setMode: setMode,

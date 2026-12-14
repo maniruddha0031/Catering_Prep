@@ -47,9 +47,7 @@
   var ROUTES = {
     'forecast/catering': { app: 'forecast', render: renderCatering },
     'forecast/settings': { app: 'forecast', render: renderSettings, settings: true },
-    'prep/sheet': { app: 'prep', render: renderPrepSheet },
-    'prep/settings': { app: 'prep', render: renderPrepSettings, settings: true, crumb: [['Zip Prep & Pull']] },
-    'prep/mapping': { app: 'prep', render: renderMapping, settings: true, crumb: [['Zip Prep & Pull', 'prep/settings'], ['Catering Prep Mapping']] }
+    'prep/sheet': { app: 'prep', render: renderPrepSheet }
   };
 
   function currentRoute() {
@@ -73,7 +71,6 @@
             menuLink('prep/sheet', 'Zip Prep & Pull', 'var(--purple)', def.app === 'prep') +
             '<div class="dd-title">Settings</div>' +
             menuLink('forecast/settings', 'Forecast Settings', '#9aa3b2', route === 'forecast/settings') +
-            menuLink('prep/settings', 'Prep & Pull Settings', '#9aa3b2', route === 'prep/settings' || route === 'prep/mapping') +
             '<a href="#" data-act="reset-demo"><span class="dot" style="background:#ffc107"></span>Reset demo data</a>' +
           '</div>' +
         '</div>' +
@@ -375,31 +372,29 @@
           (d.count ? '<span>' + d.count + (d.count === 1 ? ' order' : ' orders') + ' · ' + money(d.amount).replace('$ ', '$') + '</span>' : '<span class="muted">No catering</span>') + '</button>';
       }).join('') + '</div>';
   }
-  function statusChip(st) {
-    var map = { confirmed: ['ok', 'Confirmed'], suggested: ['sug', 'Suggested'], sample: ['smp', 'Sample'], none: ['none', 'Not mapped'] };
-    var m = map[st || 'none'];
-    return '<span class="st-chip ' + m[0] + '">' + m[1] + '</span>';
-  }
   function cateringCard(cp) {
     var head = '<div class="cat-head">' +
       '<span class="sec-ic blue">' + I('utensils') + '</span><div><div class="t">Catering Prep <span class="new-tag">NEW</span></div>' +
-      '<div class="muted">Orders whose kitchen prep starts on ' + fmtDate(cp.date) + ' (EST. START TIME)</div></div><span class="spacer"></span>' +
+      '<div class="muted">Orders whose kitchen prep starts on ' + fmtDate(cp.date) + ' (EST. START TIME) · prep from each menu item\'s recipe (Zip Inventory › Menu › Recipe)</div></div><span class="spacer"></span>' +
       (cp.orders.length ? '<div class="pill-toggle sm no-print"><button class="' + (prep.catView === 'item' ? 'on' : '') + '" data-act="catview" data-v="item">By Prep Item</button>' +
         '<button class="' + (prep.catView === 'order' ? 'on' : '') + '" data-act="catview" data-v="order">By Order</button></div>' : '') +
-      '<a class="btn ghost no-print" href="#/prep/mapping">' + I('edit', 'sm') + 'Catering Prep Mapping</a></div>';
+      '</div>';
     if (!cp.orders.length) {
       var next = S.upcomingCatering(S.addDays(prep.date, 1), 30).find(function (d) { return d.count; });
       return '<div class="cat-card">' + head + '<div class="cat-empty">No catering to prep on this date.' +
         (next ? ' Next: <a href="#" data-act="goto-day" data-date="' + next.date + '">' + dayLabel(next.date) + ' · ' + next.count + (next.count === 1 ? ' order' : ' orders') + '</a>' : '') + '</div></div>';
     }
     var notes = '';
-    if (cp.suggested) notes += '<div class="cat-note sug no-print">Some quantities come from a <b>' + (S.mode === 'sample' ? 'sample' : 'suggested') + '</b> tray → prep mapping. Confirm them on <a href="#/prep/mapping">Catering Prep Mapping</a>.</div>';
-    if (cp.unmapped.length) notes += '<div class="cat-note warn no-print"><b>' + cp.unmapped.length + ' menu item' + (cp.unmapped.length === 1 ? '' : 's') + ' not in the prep</b> - no mapping yet: ' +
-      cp.unmapped.map(function (u) { return '<a href="#/prep/mapping" data-act="map-item" data-pos="' + esc(u.item.posId) + '">' + esc(u.item.name) + '</a>'; }).join(', ') + '</div>';
+    if (cp.noRecipe.length) {
+      var names = {};
+      cp.noRecipe.forEach(function (u) { names[u.item.name] = true; });
+      notes += '<div class="cat-note warn no-print"><b>' + Object.keys(names).length + ' menu item' + (Object.keys(names).length === 1 ? ' has' : 's have') + ' no recipe</b>, so their prep is not counted: ' +
+        Object.keys(names).map(esc).join(', ') + '. Add the recipe in <b>Zip Inventory › Menu › Recipe</b>.</div>';
+    }
     return '<div class="cat-card">' + head + notes + (prep.catView === 'order' ? catByOrder(cp) : catByItem(cp)) + '</div>';
   }
   function catByItem(cp) {
-    if (!cp.rows.length) return '<div class="cat-empty">The orders on this date have no mapped menu items.</div>';
+    if (!cp.rows.length) return '<div class="cat-empty">None of the menu items on these orders has a recipe with prep items yet.</div>';
     var groups = {};
     cp.rows.forEach(function (r) { var g = r.station || 'Catering Prep Items'; (groups[g] = groups[g] || []).push(r); });
     var body = Object.keys(groups).sort(function (a, b) {
@@ -425,18 +420,18 @@
     return cp.orders.map(function (o) {
       var w = S.estWindow(o.when), when = new Date(o.when);
       var lines = (o.items || []).map(function (it) {
-        var mp = S.mapping(it.posId);
-        var preps = mp && mp.lines.length ? mp.lines.map(function (l) {
-          var p = S.prep(l.prepId) || { name: 'Prep ' + l.prepId, unit: '' };
+        var rec = S.menuRecipe(it.posId);
+        var preps = rec ? rec.map(function (l) {
+          var p = S.prep(l.prepId) || { name: l.name || 'Prep ' + l.prepId, unit: l.unit };
           return '<div class="pl"><span>' + esc(p.name) + '</span><b>' + qty(l.qty * it.qty) + '</b><span class="muted">' + esc(p.unit) + '</span><span class="muted calc">' + it.qty + ' × ' + l.qty + '</span></div>';
-        }).join('') : '<div class="pl warn">No prep mapping - <a href="#/prep/mapping" data-act="map-item" data-pos="' + esc(it.posId) + '">add one</a></div>';
-        return '<tr><td class="left"><b>' + it.qty + ' ×</b> ' + esc(it.name) + (mp ? ' ' + statusChip(mp.status) : '') + '</td><td class="left">' + preps + '</td></tr>';
+        }).join('') : '<div class="pl warn">No recipe - add it in Zip Inventory › Menu › Recipe</div>';
+        return '<tr><td class="left"><b>' + it.qty + ' ×</b> ' + esc(it.name) + '</td><td class="left">' + preps + '</td></tr>';
       }).join('');
       return '<div class="ord-block"><div class="ord-head"><b>' + esc(o.name) + '</b>' +
         '<span>' + I('clock', 'sm') + 'Event ' + fmtDate(o.when.slice(0, 10)) + ' ' + fmtTime(when) + '</span>' +
         '<span class="win">Prep ' + fmtTime(w.start) + ' – ' + fmtTime(w.end) + '</span><span class="spacer"></span><b>' + money(o.amount) + '</b>' +
         '<a class="icon-btn edit no-print" title="Open in Catering Sales" href="?open=' + esc(o.id) + '#/forecast/catering">' + I('pencil', 'sm') + '</a></div>' +
-        (lines ? '<table class="table ord"><colgroup><col style="width:38%"><col></colgroup><thead><tr><th class="left">Menu Item</th><th class="left">Prep for this order</th></tr></thead><tbody>' + lines + '</tbody></table>'
+        (lines ? '<table class="table ord"><colgroup><col style="width:38%"><col></colgroup><thead><tr><th class="left">Menu Item</th><th class="left">Prep for this order (from the menu item recipe)</th></tr></thead><tbody>' + lines + '</tbody></table>'
                : '<div class="cat-empty">This order has no menu items - only an amount.</div>') + '</div>';
     }).join('');
   }
@@ -493,99 +488,6 @@
       '</div><div style="height:14px"></div></section>';
   }
 
-  // ======================================================================
-  // App Settings > Zip Prep & Pull  (tiles; only "Catering Prep Mapping" is live)
-  // ======================================================================
-  function tile(icon, title, desc, route, isNew) {
-    return '<a class="set-tile' + (route ? ' live' : '') + '" href="' + (route ? '#/' + route : '#') + '"' + (route ? '' : ' data-act="na"') + '>' +
-      '<span class="ti">' + I(icon) + '</span><span class="tx"><b>' + title + (isNew ? ' <span class="new-tag">NEW</span>' : '') + '</b><span>' + desc + '</span></span>' + I('chevRight', 'sm') + '</a>';
-  }
-  function renderPrepSettings() {
-    return '<div class="set-hero"><span class="hero-ic">' + I('chef') + '</span><div><div class="k">SETTINGS</div><div class="h">Zip Prep &amp; Pull</div></div></div>' +
-      '<section class="card set-group"><div class="sg-head"><span class="sg-ic">' + I('cloud', 'sm') + '</span><div><b>Global Settings</b> <span class="cnt">5</span>' +
-        '<div class="muted">You can configure your organization\'s Global Settings from here only.</div></div></div>' +
-        '<div class="tiles">' +
-          tile('sun', 'Daypart', 'Setup your organization Daypart.') +
-          tile('custom', 'Prep Items', 'Configure your Recipe Video/Instructions &amp; Labels For Prep') +
-          tile('device', 'Prep Stations', 'Configure your organization Prep Stations.') +
-          tile('analysis', 'Prep &amp; Pull Settings', 'Setup your organization settings here.') +
-          tile('utensils', 'Catering Prep Mapping', 'Link catering menu items (trays) to the prep they need.', 'prep/mapping', true) +
-        '</div></section>' +
-      '<section class="card set-group"><div class="sg-head"><span class="sg-ic">' + I('pin', 'sm') + '</span><div><b>Site Settings</b> <span class="cnt">2</span></div><span class="spacer"></span>' +
-        '<span class="site-sel">' + esc(S.siteName) + ' ▾</span></div>' +
-        '<div class="tiles">' + tile('sun', 'Daypart', 'Manage your site Daypart here.') + tile('device', 'Prep Stations', 'Manage your site Prep Stations here.') + '</div></section>';
-  }
-
-  // ---------- Catering Prep Mapping ----------
-  var mapUi = { sel: null, q: '', filter: 'all', draft: null };
-  function mapStatus(pos) { var m = S.mapping(pos); return m && m.lines.length ? m.status : 'none'; }
-  function renderMapping() {
-    var items = S.menu.filter(S.isCateringItem);
-    var counts = { all: items.length, mapped: 0, none: 0 };
-    items.forEach(function (m) { if (mapStatus(m.posId) === 'none') counts.none++; else counts.mapped++; });
-    var q = mapUi.q.toLowerCase();
-    var list = items.filter(function (m) {
-      var st = mapStatus(m.posId);
-      if (mapUi.filter === 'mapped' && st === 'none') return false;
-      if (mapUi.filter === 'none' && st !== 'none') return false;
-      return !q || (m.name + ' ' + m.posId).toLowerCase().indexOf(q) >= 0;
-    });
-    if (!mapUi.sel || !S.menuItem(mapUi.sel)) mapUi.sel = (list[0] || items[0] || {}).posId || null;
-    var left = '<div class="map-left">' +
-      '<div class="search">' + I('search', 'sm') + '<input class="input" id="mapQ" placeholder="Search catering item" value="' + esc(mapUi.q) + '"></div>' +
-      '<div class="seg-filter">' + [['all', 'All'], ['mapped', 'Mapped'], ['none', 'Not mapped']].map(function (f) {
-        return '<button class="' + (mapUi.filter === f[0] ? 'on' : '') + '" data-act="map-filter" data-f="' + f[0] + '">' + f[1] + ' <span>' + counts[f[0]] + '</span></button>';
-      }).join('') + '</div>' +
-      '<div class="map-list">' + (list.map(function (m) {
-        var mp = S.mapping(m.posId), st = mapStatus(m.posId);
-        return '<button class="map-row' + (m.posId === mapUi.sel ? ' on' : '') + '" data-act="map-sel" data-pos="' + esc(m.posId) + '">' +
-          '<span class="nm">' + esc(m.name) + '<small>POS ' + esc(m.posId) + (m.priceCents ? ' · ' + money(m.priceCents / 100) : '') + '</small></span>' +
-          statusChip(st) + '<span class="n">' + (mp && mp.lines.length ? mp.lines.length + ' prep' : '') + '</span></button>';
-      }).join('') || '<div class="cat-empty">No catering items match.</div>') + '</div></div>';
-
-    var m = S.menuItem(mapUi.sel), right = '<div class="map-right"><div class="cat-empty">Select a catering item.</div></div>';
-    if (m) {
-      var cur = S.mapping(m.posId);
-      if (!mapUi.draft || mapUi.draft.pos !== m.posId) mapUi.draft = { pos: m.posId, lines: (cur ? cur.lines : []).map(function (l) { return { prepId: l.prepId, qty: l.qty }; }) };
-      var opts = function (sel) {
-        return '<option value="">Select prep item…</option>' + S.prepCatalog.map(function (p) {
-          return '<option value="' + esc(p.id) + '"' + (p.id === String(sel) ? ' selected' : '') + '>' + esc(p.name) + '</option>';
-        }).join('');
-      };
-      var rows = mapUi.draft.lines.map(function (l, i) {
-        var p = S.prep(l.prepId);
-        return '<tr><td class="left"><select class="select" data-map-prep="' + i + '">' + opts(l.prepId) + '</select></td>' +
-          '<td><input class="input qty-in" type="number" min="0" step="0.25" data-map-qty="' + i + '" value="' + l.qty + '"></td>' +
-          '<td class="left muted" data-map-unit="' + i + '">' + esc(p ? p.unit || '-' : '') + '</td>' +
-          '<td><button class="icon-btn del" data-act="map-del" data-i="' + i + '" title="Remove">' + I('trash', 'sm') + '</button></td></tr>';
-      }).join('');
-      right = '<div class="map-right">' +
-        '<div class="map-title"><div><div class="h">' + esc(m.name) + '</div><div class="muted">POS ' + esc(m.posId) + (m.priceCents ? ' · latest price ' + money(m.priceCents / 100) : ' · no price') + '</div></div>' +
-          '<span class="spacer"></span>' + statusChip(mapStatus(m.posId)) + '</div>' +
-        (cur && cur.status === 'suggested' ? '<div class="cat-note sug">Suggested from matching names. These quantities are guesses (half tray = 1, full tray = 2): <b>check them with the kitchen</b>, then Save to confirm.</div>' : '') +
-        (cur && cur.status === 'sample' ? '<div class="cat-note sug">Sample mapping (invented data).</div>' : '') +
-        '<div class="map-q">For <b>1</b> × ' + esc(m.name) + ' the kitchen preps:</div>' +
-        '<table class="table map"><colgroup><col><col style="width:130px"><col style="width:120px"><col style="width:50px"></colgroup>' +
-          '<thead><tr><th class="left">Prep Item</th><th>Qty per tray</th><th class="left">Prep Unit</th><th></th></tr></thead>' +
-          '<tbody>' + (rows || '<tr><td colspan="4" class="cat-empty">No prep linked yet. Add the prep items this tray needs.</td></tr>') + '</tbody></table>' +
-        '<div class="map-actions"><button class="btn ghost" data-act="map-add">' + I('plus', 'sm') + 'Add Prep Item</button><span class="spacer"></span>' +
-          '<button class="btn ghost" data-act="map-revert">Discard changes</button>' +
-          '<button class="btn success" data-act="map-save">' + I('save', 'sm') + 'Save Mapping</button></div>' +
-      '</div>';
-    }
-    return '<section class="card">' +
-      '<div class="card-head"><h1>Catering Prep Mapping <span class="new-tag">NEW</span></h1><span class="muted" style="margin-left:6px">Which prep each catering menu item needs - used by the Catering Prep section of the Prep Sheet.</span></div>' +
-      '<div class="map-wrap">' + left + right + '</div></section>';
-  }
-  function readDraft() {
-    if (!mapUi.draft) return;
-    mapUi.draft.lines.forEach(function (l, i) {
-      var sel = document.querySelector('[data-map-prep="' + i + '"]'), q = document.querySelector('[data-map-qty="' + i + '"]');
-      if (sel) l.prepId = sel.value;
-      if (q) l.qty = +q.value || 0;
-    });
-  }
-
   // ---------- render + events ----------
   function render() {
     var r = currentRoute();
@@ -614,18 +516,6 @@
       case 'mi-add': addItem(el.dataset.pos); break;
       case 'goto-day': e.preventDefault(); prep.date = el.dataset.date; render(); break;
       case 'catview': prep.catView = el.dataset.v; render(); break;
-      case 'map-item': mapUi.sel = el.dataset.pos; mapUi.draft = null; break;   // link then navigates
-      case 'map-sel': readDraft(); mapUi.sel = el.dataset.pos; mapUi.draft = null; render(); break;
-      case 'map-filter': mapUi.filter = el.dataset.f; render(); break;
-      case 'map-add': readDraft(); mapUi.draft.lines.push({ prepId: '', qty: 1 }); render(); break;
-      case 'map-del': readDraft(); mapUi.draft.lines.splice(+el.dataset.i, 1); render(); break;
-      case 'map-revert': mapUi.draft = null; render(); break;
-      case 'map-save':
-        readDraft();
-        var bad = mapUi.draft.lines.filter(function (l) { return !l.prepId || !(l.qty > 0); });
-        if (bad.length) { toast('Pick a prep item and a quantity above 0 on every line.'); break; }
-        S.saveMapping(mapUi.draft.pos, mapUi.draft.lines.map(function (l) { return { prepId: l.prepId, qty: l.qty }; }));
-        mapUi.draft = null; toast('Mapping saved.'); render(); break;
       case 'mi-del': drawerItems().splice(+el.dataset.i, 1); renderItems(); break;
       case 'mi-step':
         var it = drawerItems()[+el.dataset.i];
@@ -653,12 +543,6 @@
       var n = Math.max(0, Math.floor(+e.target.value || 0));
       drawerItems()[+mq].qty = n; syncAmount(); return;
     }
-    if (e.target.id === 'mapQ') {
-      readDraft(); mapUi.q = e.target.value;
-      var p2 = e.target.selectionStart; render();
-      var mq2 = document.getElementById('mapQ'); mq2.focus(); mq2.setSelectionRange(p2, p2);
-      return;
-    }
     if (e.target.id === 'catQ') {
       cat.q = e.target.value; cat.page = 1;
       var pos = e.target.selectionStart; render();
@@ -673,8 +557,6 @@
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'miOnly') { renderResults(true); return; }
-    var mp = e.target.getAttribute && e.target.getAttribute('data-map-prep');
-    if (mp != null) { var pr = S.prep(e.target.value); var u = document.querySelector('[data-map-unit="' + mp + '"]'); if (u) u.textContent = pr ? pr.unit || '-' : ''; return; }
     var mq = e.target.getAttribute && e.target.getAttribute('data-mi-qty');
     if (mq != null && !(+e.target.value >= 1)) { drawerItems()[+mq].qty = 1; e.target.value = 1; syncAmount(); return; }
     if (e.target.id === 'prepDate' && e.target.value) { prep.date = e.target.value; render(); }

@@ -311,8 +311,6 @@ textarea.input { height: 88px; padding: 12px 14px; resize: vertical; }
 .mi-table td.right { white-space: nowrap; }
 
 /* ---------- Phase 3: catering prep on the Prep Sheet ---------- */
-body.app-prep .breadcrumb .current { color: var(--purple); }
-.breadcrumb a:hover { text-decoration: underline; }
 .kpis.three .kpi.blue .l { text-transform: none; }
 .upcoming { display: grid; grid-template-columns: 120px repeat(7, 1fr); gap: 8px; margin: 0 0 10px; }
 .up-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; line-height: 1.25; }
@@ -358,58 +356,3 @@ body.app-prep .breadcrumb .current { color: var(--purple); }
 .pl.warn { display: block; color: #b35c00; font-weight: 600; font-size: 12px; }
 .pl.warn a { color: var(--blue); }
 
-.st-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; vertical-align: 1px; }
-.st-chip.ok { background: #e8f5ec; color: var(--green); }
-.st-chip.sug { background: #fff4d6; color: #8a6100; }
-.st-chip.smp { background: #eef4ff; color: var(--blue); }
-.st-chip.none { background: #f1f3f5; color: var(--muted); }
-
-/* ---------- App Settings > Zip Prep & Pull ---------- */
-.set-hero { display: flex; align-items: center; gap: 12px; margin: 2px 4px 12px; }
-.hero-ic { width: 40px; height: 40px; border-radius: 8px; background: var(--purple); display: grid; place-items: center; }
-.hero-ic .icon { stroke: #fff; width: 22px; height: 22px; }
-.set-hero .k { font-size: 10.5px; font-weight: 700; color: var(--purple); letter-spacing: .08em; }
-.set-hero .h { font-size: 15px; font-weight: 600; }
-.set-group { margin-bottom: 14px; }
-.sg-head { display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--line); }
-.sg-head b { font-size: 15px; font-weight: 600; }
-.sg-head .muted { font-size: 12px; margin-top: 2px; }
-.sg-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--purple-soft); display: grid; place-items: center; }
-.sg-ic .icon { stroke: var(--purple); }
-.cnt { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--purple-soft); color: var(--purple); font-size: 10.5px; font-weight: 700; margin-left: 4px; vertical-align: 2px; }
-.site-sel { border: 1px solid var(--line-2); border-radius: 4px; padding: 7px 10px; font-size: 12px; }
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 14px; }
-.set-tile { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; min-height: 72px; }
-.set-tile:hover { box-shadow: 0 4px 14px rgba(115,69,216,.12); border-color: #cdbdf5; }
-.set-tile .ti { width: 52px; height: 52px; border-radius: 8px; background: #f5f1ff; display: grid; place-items: center; flex: none; }
-.set-tile .ti .icon { stroke: var(--purple); width: 24px; height: 24px; }
-.set-tile .tx { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-2); }
-.set-tile .tx b { font-size: 12.5px; font-weight: 600; color: var(--text); }
-.set-tile > .icon { stroke: #9aa3b2; }
-.set-tile.live { border-color: #b9a4f0; background: #fbf9ff; }
-
-/* ---------- Catering Prep Mapping ---------- */
-.map-wrap { display: grid; grid-template-columns: 400px 1fr; min-height: 560px; }
-.map-left { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.map-left .search { width: 100%; }
-.seg-filter { display: flex; background: #f1f3f5; border-radius: 6px; padding: 3px; }
-.seg-filter button { flex: 1; border: 0; background: none; border-radius: 4px; padding: 5px 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
-.seg-filter button span { color: var(--muted); font-size: 11px; }
-.seg-filter button.on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 600; }
-.map-list { overflow: auto; max-height: 600px; border: 1px solid var(--line); border-radius: 6px; }
-.map-row { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: #fff; padding: 8px 10px; }
-.map-row:hover { background: #fafbff; }
-.map-row.on { background: #f5f1ff; box-shadow: 3px 0 0 var(--purple) inset; }
-.map-row .nm { flex: 1; font-size: 12.5px; }
-.map-row small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 1px; }
-.map-row .n { width: 42px; text-align: right; font-size: 11px; color: var(--muted); }
-.map-right { padding: 14px 16px; }
-.map-title { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.map-title .h { font-size: 15px; font-weight: 600; }
-.map-title .muted { font-size: 12px; margin-top: 2px; }
-.map-right .cat-note { margin: 0 0 10px; }
-.map-q { margin: 6px 0 8px; font-size: 12.5px; }
-.table.map td { height: 46px; }
-.table.map .select { height: 32px; }
-.table.map .qty-in { height: 32px; width: 100px; text-align: center; }
-.map-actions { display: flex; gap: 8px; margin-top: 12px; }
