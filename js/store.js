@@ -424,8 +424,8 @@ window.Store = (function () {
     saveSettings: function (s) { state.settings = s; save(); },
     menu: menu, menuItem: function (pos) { return menuByPos[String(pos)]; }, searchMenu: searchMenu, itemsTotal: itemsTotal, isCateringItem: isCateringItem,
     orders: orders, upsertOrder: upsertOrder, deleteOrder: deleteOrder, estWindow: estWindow,
-    prepSheet: prepSheet, setOnHand: setOnHand, stationOrder: stationOrder,
-    dayparts: dayparts, currentDaypart: currentDaypart, readyDaypart: readyDaypart,
+    prepSheet: prepSheet, setOnHand: setOnHand, onHandOf: function (k) { return state.onHand[k] || 0; }, stationOrder: stationOrder,
+    dayparts: dayparts, currentDaypart: currentDaypart, readyDaypart: readyDaypart, siteNowMin: siteNowMin,
     reset: reset
   };
 })();

@@ -36,7 +36,7 @@
     prep: {
       title: 'Zip Prep & Pull', icon: 'chef', color: 'var(--purple)',
       nav: [
-        { label: 'Dashboard', icon: 'home' },
+        { label: 'Dashboard', icon: 'home', route: 'prep/dashboard' },
         { label: 'Prep Sheet', icon: 'sheet', route: 'prep/sheet' },
         { label: 'Prep Item Analysis', icon: 'analysis' },
         { label: 'Custom Prep Sheet', icon: 'custom' },
@@ -48,7 +48,8 @@
   var ROUTES = {
     'forecast/catering': { app: 'forecast', render: renderCatering },
     'forecast/settings': { app: 'forecast', render: renderSettings, settings: true, crumb: [['Zip Forecasting', 'forecast/hub'], ['Forecast Settings']] },
-    'prep/sheet': { app: 'prep', render: renderPrepSheet }
+    'prep/sheet': { app: 'prep', render: renderPrepSheet },
+    'prep/dashboard': { app: 'prep', render: renderDashboard }
   };
 
   function currentRoute() {
@@ -375,21 +376,12 @@
   // ======================================================================
   // Zip Prep & Pull > Prep Sheet
   // ======================================================================
-  var prep = { date: S.today(), view: 'day', catView: 'item', dp: null };
+  // inclCat: "Include Catering" toggle - on: catering needs are added into each daypart's quantities; off: separate Catering Prep card
+  var prep = { date: S.today(), view: 'day', catView: 'item', dp: null, inclCat: localStorage.getItem('pmix.inclCat') === '1', catOpen: true };
 
   function dayLabel(iso) {
     var d = new Date(iso + 'T00:00');
     return d.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase() + ' ' + fmtDate(iso).slice(0, 5);
-  }
-  // "Catering prep - next 7 days": which days have catering to prep, click to jump there.
-  function upcomingStrip() {
-    var days = S.upcomingCatering(S.today(), 7);
-    return '<div class="upcoming no-print"><div class="up-title">' + I('calendar', 'sm') + '<span>Catering prep<br><span class="muted">next 7 days</span></span></div>' +
-      days.map(function (d) {
-        var cls = 'up-day' + (d.date === prep.date ? ' on' : '') + (d.count ? ' has' : '');
-        return '<button class="' + cls + '" data-act="goto-day" data-date="' + d.date + '"><b>' + (d.date === S.today() ? 'TODAY' : dayLabel(d.date)) + '</b>' +
-          (d.count ? '<span>' + d.count + (d.count === 1 ? ' order' : ' orders') + ' · ' + money(d.amount).replace('$ ', '$') + '</span>' : '<span class="muted">No catering</span>') + '</button>';
-      }).join('') + '</div>';
   }
   // ---------- dayparts ----------
   // "7:00a" like the live Daypart screen
@@ -404,13 +396,15 @@
     var sub = dv
       ? 'Catering that must be <b>ready by ' + esc(cur) + '</b> (' + dpRange(curDp) + ') on ' + fmtDate(cp.date)
       : 'Orders whose kitchen prep starts on ' + fmtDate(cp.date) + ', under the daypart each must be <b>ready by</b>';
-    var head = '<div class="cat-head">' +
+    var head = '<div class="cat-head" data-act="cat-collapse-head">' +
       '<span class="sec-ic blue">' + I('utensils') + '</span><div><div class="t">Catering Prep <span class="new-tag">NEW</span>' +
         (cp.orders.length ? ' <span class="cat-sum">' + money(cp.sales) + ' · ' + cp.orders.length + (cp.orders.length === 1 ? ' order' : ' orders') + '</span>' : '') + '</div>' +
       '<div class="muted">' + sub + ' · ready by = EST. END (event − completion offset, Forecast Settings) · prep from each menu item\'s recipe, nested prep included</div></div><span class="spacer"></span>' +
-      (cp.orders.length ? '<div class="pill-toggle sm no-print"><button class="' + (prep.catView === 'item' ? 'on' : '') + '" data-act="catview" data-v="item">By Prep Item</button>' +
+      (cp.orders.length && prep.catOpen ? '<div class="pill-toggle sm no-print"><button class="' + (prep.catView === 'item' ? 'on' : '') + '" data-act="catview" data-v="item">By Prep Item</button>' +
         '<button class="' + (prep.catView === 'order' ? 'on' : '') + '" data-act="catview" data-v="order">By Order</button></div>' : '') +
+      '<button class="icon-btn cat-col no-print" data-act="cat-collapse" title="' + (prep.catOpen ? 'Collapse' : 'Expand') + '">' + I(prep.catOpen ? 'chevDown' : 'chevRight') + '</button>' +
       '</div>';
+    if (!prep.catOpen) return '<div class="cat-card collapsed">' + head + '</div>';
     // which dayparts have catering on this date
     var strip = cp.allOrders.length ? '<div class="dp-strip no-print"><span class="muted">Ready by:</span>' + cp.byDp.map(function (d) {
       var on = dv && d.name === cur;
@@ -489,13 +483,33 @@
     var showDps = dv ? [dpByName(cur)] : S.dayparts;
     var sheet = S.prepSheet(prep.date);
     var cp = S.cateringPrep(prep.date, dv ? cur : null);
+    var cpAll = dv ? S.cateringPrep(prep.date) : cp;
+    var inc = prep.inclCat;
 
     // one row per prep item, one cell group per daypart (as the live sheet: "-" where a prep is not in that daypart)
     var byPrep = {};
     sheet.items.forEach(function (it) {
       var r = byPrep[it.prepId] || (byPrep[it.prepId] = { name: it.name, unit: it.unit, station: it.station, cells: {} });
-      r.cells[it.daypart] = it;
+      r.cells[it.daypart] = Object.assign({ cat: 0, catBd: [] }, it);
     });
+    // Include Catering ON: add each catering need into the daypart it must be ready by (same row, same cell)
+    if (inc) {
+      cp.rows.forEach(function (c) {
+        var r = byPrep[c.prepId];
+        if (!r) {
+          var meta = S.prep(c.prepId) || {};
+          r = byPrep[c.prepId] = { name: c.name, unit: c.unit || meta.unit || '', station: meta.station || c.station || null, cells: {} };
+        }
+        var cell = r.cells[c.daypart];
+        if (!cell) {
+          var k = prep.date + '|' + c.daypart + '|' + c.prepId;
+          cell = r.cells[c.daypart] = { key: k, needs: 0, onHand: S.onHandOf(k), cat: 0, catBd: [] };
+        }
+        cell.cat = Math.round((cell.cat + c.needs) * 100) / 100;
+        cell.catBd = cell.catBd.concat(c.breakdown);
+        r.hasCat = true;
+      });
+    }
     var groups = {};
     Object.keys(byPrep).forEach(function (k) { var r = byPrep[k], g = r.station || 'All Prep Items'; (groups[g] = groups[g] || []).push(r); });
     var names = Object.keys(groups).sort(function (a, b) {
@@ -506,32 +520,48 @@
     var cols = 2 + showDps.length * 3;
     function cells(it) {
       if (!it) return '<td class="num muted">-</td><td></td><td class="num muted">-</td>';
-      var pq = Math.max(0, it.needs - (+it.onHand || 0));
-      return '<td class="num">' + qty(it.needs) + '</td>' +
+      var total = Math.round(((+it.needs || 0) + (it.cat || 0)) * 100) / 100;
+      var pq = Math.max(0, total - (+it.onHand || 0));
+      var catNote = it.cat ? '<div class="cat-in" title="' + esc(it.catBd.map(function (b) { return b.orderName + ': ' + b.trays + ' x ' + b.item + (b.via.length ? ' > ' + b.via.join(' > ') : '') + ' = ' + qty(b.qty); }).join('\n')) + '">' +
+        'incl. <b>' + qty(it.cat) + '</b> catering</div>' : '';
+      return '<td class="num' + (it.cat ? ' has-cat' : '') + '">' + qty(total) + catNote + '</td>' +
         '<td><input class="qty" type="number" step="0.01" min="0" data-oh="' + esc(it.key) + '" value="' + (+it.onHand || 0) + '"></td>' +
-        '<td class="num" data-pq="' + esc(it.key) + '" data-needs="' + it.needs + '">' + qty(pq) + '</td>';
+        '<td class="num" data-pq="' + esc(it.key) + '" data-needs="' + total + '">' + qty(pq) + '</td>';
     }
     var body = names.map(function (g) {
       return '<tr class="group"><td colspan="' + cols + '">' + esc(g) + '</td></tr>' +
         groups[g].sort(function (a, b) { return a.name < b.name ? -1 : 1; }).map(function (r) {
-          return '<tr><td class="left">' + esc(r.name) + '</td><td class="left">' + esc(r.unit) + '</td>' +
+          return '<tr' + (r.hasCat ? ' class="row-cat"' : '') + '><td class="left">' + esc(r.name) + (r.hasCat ? ' <span class="cat-dot" title="Includes catering">' + I('utensils', 'sm') + '</span>' : '') + '</td><td class="left">' + esc(r.unit) + '</td>' +
             showDps.map(function (d) { return cells(r.cells[d.name]); }).join('') + '</tr>';
         }).join('');
     }).join('');
     var headTop = '<tr><th class="left" rowspan="2">Prep Name</th><th rowspan="2">Prep Unit</th>' + showDps.map(function (d) {
       return '<th colspan="3" class="dp-th">' + esc(d.name) + ' <span>' + dpRange(d) + '</span></th>'; }).join('') + '</tr>';
-    var headSub = '<tr>' + showDps.map(function () { return '<th>Needs</th><th>On Hand</th><th>Prep Qty</th>'; }).join('') + '</tr>';
+    var headSub = '<tr>' + showDps.map(function () { return '<th>Needs' + (inc ? ' <span class="th-sub">incl. catering</span>' : '') + '</th><th>On Hand</th><th>Prep Qty</th>'; }).join('') + '</tr>';
     var colg = '<colgroup><col style="width:' + (dv ? 16 : 13) + '%"><col style="width:' + (dv ? 14 : 10) + '%">' + showDps.map(function () { return '<col><col><col>'; }).join('') + '</colgroup>';
 
     var missingNote = S.missing.indexOf('prepItems') >= 0
       ? '<div class="dev-note no-print">Prep stations aur units 04_prep_items.csv se aayenge — woh export abhi recipes wala data hai, isliye items "All Prep Items" mein hain.</div>' : '';
     var dpPick = dv ? '<label class="dp-pick no-print">' + I('sun', 'sm') + '<select id="dpSel">' + S.dayparts.map(function (d) {
       return '<option value="' + esc(d.name) + '"' + (d.name === cur ? ' selected' : '') + '>' + esc(d.name) + ' · ' + dpRange(d) + (d.name === now ? '  (now)' : '') + '</option>'; }).join('') + '</select></label>' : '';
+    var catSw = '<label class="incl-cat no-print" title="On: catering needs are added into each daypart\'s Needs. Off: catering is shown in its own section.">' +
+      '<button class="switch' + (inc ? ' on' : '') + '" data-act="incl-cat"><span class="lbl">' + (inc ? 'YES' : 'NO') + '</span></button>Include Catering</label>';
+
+    // Include Catering ON: one summary line instead of the Catering Prep card
+    var incSummary = '';
+    if (inc) {
+      var warn = cp.noRecipe.length ? ' <span class="warn-t">· ' + cp.noRecipe.length + ' menu item(s) without recipe not counted: ' + cp.noRecipe.map(function (u) {
+        return '<a class="lnk" href="#/inv/menu-item?id=' + encodeURIComponent(u.item.posId) + '&tab=recipe">' + esc(u.item.name) + '</a>'; }).join(', ') + '</span>' : '';
+      incSummary = '<div class="inc-sum">' + I('utensils', 'sm') + (cp.orders.length
+        ? '<span><b>Catering included</b> in the quantities below: ' + cp.orders.map(function (o) { return '<span class="ord-chip">' + esc(o.name) + ' · ready by ' + esc(o.readyDp) + '</span>'; }).join('') + ' <b>' + money(cp.sales) + '</b>' + warn + '</span>'
+        : '<span><b>Catering included</b> · no catering to prep' + (dv ? ' for ' + esc(cur) : '') + ' on this date.</span>') + '</div>';
+    }
+    function catOf(d) { var x = cpAll.byDp.find(function (b) { return b.name === d.name; }); return x && x.count ? '<div class="kpi-cat">+ ' + money(x.sales) + ' catering · ' + x.count + (x.count === 1 ? ' order' : ' orders') + '</div>' : ''; }
 
     return '<section class="card"><div class="toolbar no-print">' +
         '<div class="date-nav"><button data-act="day" data-d="-1">' + I('chevLeft', 'sm') + '</button>' +
           '<input type="date" id="prepDate" value="' + prep.date + '"><button data-act="day" data-d="1">' + I('chevRight', 'sm') + '</button></div>' +
-        '<span class="spacer"></span>' + dpPick +
+        '<span class="spacer"></span>' + catSw + dpPick +
         '<div class="pill-toggle"><button class="' + (!dv ? 'on' : '') + '" data-act="view" data-v="day">Day View</button>' +
           '<button class="' + (dv ? 'on' : '') + '" data-act="view" data-v="daypart">Daypart View</button></div>' +
         '<button class="btn success" data-act="recal">Recal Sheet</button>' +
@@ -542,16 +572,129 @@
           '<div class="kpi teal"><span class="ic">' + I('percent') + '</span><div><div class="v">' + money(sheet.dayFctSales) + '</div><div class="l">FORECASTED SALES</div></div></div>' +
           showDps.map(function (d) {
             return '<div class="kpi purple"><span class="ic">' + I('sun') + '</span><div><div class="v">' + money(sheet.dpSales[d.name] || 0) + '</div><div class="l">' + esc(d.name) +
-              (dv ? ' · ' + dpRange(d) + (d.name === now ? ' · current daypart' : '') : '') + '</div></div></div>';
+              (dv ? ' · ' + dpRange(d) + (d.name === now ? ' · current daypart' : '') : '') + '</div>' + catOf(d) + '</div></div>';
           }).join('') +
         '</div>' +
-        upcomingStrip() +
-        cateringCard(cp, dv, cur) +
-        '<div class="sheet-title">' + I('sheet', 'sm') + 'Daily Prep <span class="muted">· from the sales forecast' + (dv ? ' · ' + esc(cur) + ' only' : ' · by daypart') + '</span></div>' +
+        (inc ? incSummary : cateringCard(cp, dv, cur)) +
+        '<div class="sheet-title">' + I('sheet', 'sm') + (inc ? 'Prep' : 'Daily Prep') + ' <span class="muted">· from the sales forecast' + (inc ? ' + catering' : '') + (dv ? ' · ' + esc(cur) + ' only' : ' · by daypart') + '</span></div>' +
         '<table class="table prep dpt">' + colg + '<thead>' + headTop + headSub + '</thead>' +
         '<tbody>' + (body || '<tr><td colspan="' + cols + '" class="empty">No prep items for this date.</td></tr>') + '</tbody></table>' +
         missingNote +
       '</div><div style="height:14px"></div></section>';
+  }
+
+  // ======================================================================
+  // Zip Prep & Pull > Dashboard
+  // ======================================================================
+  var dash = { date: S.today(), cmp: 'current', openH: null, openC: null };
+  var BAR = ['#22c55e', '#f97316', '#2563eb', '#eab308', '#ef4444', '#8b5cf6'];
+
+  // sample "actual sales": only for time that has passed (past dates, or today up to now)
+  function actualFactor(iso) { var d = new Date(iso + 'T00:00'); return 0.9 + ((d.getDate() * 7 + d.getMonth()) % 17) / 100; }
+  function compGraph(date) {
+    var sheet = S.prepSheet(date), dps = S.dayparts, x0 = dps[0].start, x1 = dps[dps.length - 1].end;
+    var W = 860, H = 300, L = 58, R = 16, T = 14, B = 52;
+    var isPast = date < S.today(), isToday = date === S.today(), nowM = S.siteNowMin();
+    // cumulative forecast: sales accrue evenly inside each daypart, flat between dayparts
+    var pts = [[x0, 0]], cum = 0;
+    dps.forEach(function (d) { pts.push([d.start, cum]); cum += sheet.dpSales[d.name] || 0; pts.push([d.end, cum]); });
+    var total = cum, f = actualFactor(date);
+    var maxY = Math.max(500, Math.ceil(total * 1.1 / 500) * 500);
+    function X(m) { return L + (m - x0) / (x1 - x0) * (W - L - R); }
+    function Y(v) { return T + (1 - v / maxY) * (H - T - B); }
+    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); }).join(' ');
+    var area = line + ' L' + X(x1) + ' ' + Y(0) + ' L' + X(x0) + ' ' + Y(0) + ' Z';
+    var act = '';
+    if (isPast || isToday) {
+      var until = isPast ? x1 : Math.min(x1, nowM);
+      var ap = pts.filter(function (p) { return p[0] <= until; }).map(function (p) { return [p[0], p[1] * f]; });
+      if (isToday && until > x0) { var c = 0; dps.forEach(function (d) { if (until >= d.end) c += sheet.dpSales[d.name] || 0; else if (until > d.start) c += (sheet.dpSales[d.name] || 0) * (until - d.start) / (d.end - d.start); }); ap.push([until, c * f]); }
+      act = ap.length > 1 ? '<path d="' + ap.map(function (p, i) { return (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); }).join(' ') + '" fill="none" stroke="#3b82f6" stroke-width="2.2"/>' : '';
+    }
+    var grid = '', yl = '';
+    for (var v = 0; v <= maxY; v += maxY / 4) { grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#e5e7eb"/>'; yl += '<text x="' + (L - 8) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + Math.round(v).toLocaleString() + '</text>'; }
+    var xl = '';
+    for (var m = x0; m <= x1; m += 180) xl += '<text x="' + X(m) + '" y="' + (H - B + 18) + '" text-anchor="middle">' + fmtMin(m) + '</text>';
+    // catering: a marker at each order's ready-by time (EST. END) on this prep date
+    var cat = S.cateringPrep(date).orders.map(function (o) {
+      var w = S.estWindow(o.when); if (!w) return '';
+      var m = Math.max(x0, Math.min(x1, w.end.getHours() * 60 + w.end.getMinutes()));
+      return '<g class="cat-mark"><line x1="' + X(m) + '" x2="' + X(m) + '" y1="' + T + '" y2="' + Y(0) + '" stroke="#005bc4" stroke-dasharray="4 4"/>' +
+        '<circle cx="' + X(m) + '" cy="' + (T + 6) + '" r="5" fill="#005bc4"><title>' + esc(o.name) + ' - ready by ' + fmtTime(w.end) + ' (' + money(o.amount) + ')</title></circle></g>';
+    }).join('');
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cumulative forecasted and actual sales through the day">' + grid +
+      '<path d="' + area + '" fill="#86efac" fill-opacity=".6"/><path d="' + line + '" fill="none" stroke="#60a5fa" stroke-width="1.6"/>' + act + cat +
+      '<g class="ax">' + yl + xl + '</g><text class="ax-t" transform="translate(16 ' + ((H - B) / 2 + T) + ') rotate(-90)" text-anchor="middle">Sales ($)</text></svg>' +
+      '<div class="legend"><span><i style="background:#86efac"></i>Forecasted Sales</span><span><i style="background:#3b82f6"></i>Actual Sales</span><span><i class="dash"></i>Catering ready by <span class="new-tag">NEW</span></span></div>';
+  }
+  function accordion(kind, title, list, openName, rowsFn, headExtra) {
+    return list.map(function (d) {
+      var open = d.name === openName;
+      return '<div class="acc' + (open ? ' open' : '') + '"><button class="acc-h" data-act="acc" data-k="' + kind + '" data-dp="' + esc(d.name) + '"><b>' + esc(d.name) + '</b>' + (headExtra ? headExtra(d) : '') +
+        '<span class="spacer"></span><span class="acc-c">' + I(open ? 'chevDown' : 'chevRight', 'sm') + '</span></button>' + (open ? '<div class="acc-b">' + rowsFn(d) + '</div>' : '') + '</div>';
+    }).join('');
+  }
+  function renderDashboard() {
+    var date = dash.cmp === 'previous' ? S.addDays(dash.date, -7) : dash.date;
+    var sheet = S.prepSheet(date), cp = S.cateringPrep(date), dps = S.dayparts;
+    var nowDp = S.currentDaypart().name;
+    // Historical Daypart Needs: the upcoming (current) daypart open by default
+    var openH = dash.openH || (date === S.today() ? nowDp : dps[0].name);
+    var hist = accordion('h', 'Historical', dps, openH, function (d) {
+      var items = sheet.items.filter(function (it) { return it.daypart === d.name; });
+      return items.length ? items.map(function (it, i) {
+        var pq = Math.max(0, it.needs - (+it.onHand || 0));
+        return '<div class="nrow"><i style="background:' + BAR[i % BAR.length] + '"></i><span>' + esc(it.name) + '</span><span>' + esc(it.unit) + '</span><span>' + qty(it.needs) + '</span><span>' + qty(pq) + '</span><span><em class="todo">' + (pq ? 'To Do' : 'Done') + '</em></span></div>';
+      }).join('') : '<div class="muted nrow-empty">No prep items in this daypart.</div>';
+    });
+    // Catering Daypart Needs: catering prep grouped by the daypart it must be ready by
+    var withCat = cp.byDp.filter(function (b) { return b.count; });
+    var nextCat = withCat.find(function (b) { return date !== S.today() || b.end >= S.dayparts.find(function (x) { return x.name === nowDp; }).start; }) || withCat[0];
+    var openC = dash.openC || (nextCat && nextCat.name);
+    var catBody = withCat.length ? accordion('c', 'Catering', withCat, openC, function (d) {
+      var rows = cp.rows.filter(function (r) { return r.daypart === d.name; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      var ords = cp.orders.filter(function (o) { return o.readyDp === d.name; });
+      return '<div class="acc-ords">' + ords.map(function (o) { var w = S.estWindow(o.when); return '<span class="ord-chip">' + esc(o.name) + ' · ready by ' + fmtTime(w.end) + ' · ' + money(o.amount) + '</span>'; }).join('') + '</div>' +
+        (rows.length ? rows.map(function (r, i) {
+          var pq = Math.max(0, r.needs - (+r.onHand || 0));
+          return '<div class="nrow"><i style="background:' + BAR[i % BAR.length] + '"></i><span>' + esc(r.name) + (r.nested ? ' <span class="nest-tag">NESTED</span>' : '') + '</span><span>' + esc(r.unit) + '</span><span>' + qty(r.needs) + '</span><span>' + qty(pq) + '</span><span><em class="todo">' + (pq ? 'To Do' : 'Done') + '</em></span></div>';
+        }).join('') : '<div class="muted nrow-empty">These menu items have no recipe yet - nothing to prep.</div>') +
+        '<a class="acc-link" href="?day=' + Math.round((new Date(date + 'T00:00') - new Date(S.today() + 'T00:00')) / 864e5) + '&view=daypart&dp=' + encodeURIComponent(d.name) + '#/prep/sheet">Open on the Prep Sheet ›</a>';
+    }, function (d) { return '<span class="acc-x">' + dpRange(d) + ' · ' + d.count + (d.count === 1 ? ' order' : ' orders') + ' · ' + money(d.sales) + '</span>'; }) : (function () {
+      var next = S.upcomingCatering(S.addDays(date, 1), 30).find(function (d) { return d.count; });
+      return '<div class="cat-empty">No catering to prep on ' + fmtDate(date) + '.' + (next ? ' Next: <a href="#" data-act="dash-day" data-date="' + next.date + '">' + fmtDate(next.date) + ' · ' + next.count + (next.count === 1 ? ' order' : ' orders') + '</a>' : '') + '</div>';
+    })();
+    var nhead = '<div class="nhead"><span></span><span>Prep Name</span><span>Unit</span><span>Avg. Needs</span><span>Prep Qty.</span><span>Status</span></div>';
+    var chead = '<div class="nhead"><span></span><span>Prep Name</span><span>Unit</span><span>Catering Needs</span><span>Prep Qty.</span><span>Status</span></div>';
+
+    // Daypart Summary (+ catering columns)
+    var f = actualFactor(date), cumF = 0, cumA = 0, past = date < S.today();
+    var sum = dps.map(function (d) {
+      var fc = sheet.dpSales[d.name] || 0, ac = past ? fc * f : 0, c = cp.byDp.find(function (b) { return b.name === d.name; });
+      cumF += fc; cumA += ac;
+      return '<tr><td class="left"><span class="dp-bar"></span>' + esc(d.name) + '</td><td class="left"><span class="clk">' + I('clock', 'sm') + '</span>' + dpRange(d) + '</td>' +
+        '<td>' + qty(fc) + '</td><td>' + qty(ac) + '</td><td>' + qty(past ? ac - fc : 0) + '</td><td>' + qty(cumF) + '</td><td>' + qty(cumA) + '</td>' +
+        '<td class="cat-col">' + (c && c.count ? '<b>' + qty(c.sales) + '</b>' : '0.00') + '</td><td class="cat-col">' + (c && c.count ? c.count : '-') + '</td>' +
+        '<td><span class="act-g">' + I('analysis', 'sm') + '</span><a class="act-b" title="Open on the Prep Sheet" href="?day=' + Math.round((new Date(date + 'T00:00') - new Date(S.today() + 'T00:00')) / 864e5) + '&view=daypart&dp=' + encodeURIComponent(d.name) + '#/prep/sheet">' + I('chevRight', 'sm') + '</a></td></tr>';
+    }).join('');
+
+    return '<div class="dash">' +
+      '<section class="card dash-top"><div class="date-nav"><button data-act="dash-d" data-d="-1">' + I('chevLeft', 'sm') + '</button>' +
+        '<input type="date" id="dashDate" value="' + dash.date + '"><button data-act="dash-d" data-d="1">' + I('chevRight', 'sm') + '</button></div></section>' +
+      '<div class="dash-grid">' +
+        '<section class="card"><div class="card-head"><h2>Comparison Graph</h2><span class="spacer"></span><div class="seg3">' +
+          ['current', 'previous', 'wtd'].map(function (k) { return '<button class="' + (dash.cmp === k ? 'on' : '') + '" data-act="dash-cmp" data-k="' + k + '">' + { current: 'Current', previous: 'Previous', wtd: 'WTD' }[k] + '</button>'; }).join('') + '</div></div>' +
+          '<div class="chart-wrap">' + compGraph(date) + '</div></section>' +
+        '<div class="dash-right">' +
+          '<section class="card"><div class="card-head"><h2>Historical Daypart Needs</h2></div>' + nhead + '<div class="acc-list">' + hist + '</div></section>' +
+          '<section class="card cat-needs"><div class="card-head"><h2>' + I('utensils', 'sm') + ' Catering Daypart Needs <span class="new-tag">NEW</span></h2><span class="spacer"></span>' +
+            (cp.orders.length ? '<span class="cat-sum">' + money(cp.sales) + ' · ' + cp.orders.length + (cp.orders.length === 1 ? ' order' : ' orders') + '</span>' : '') + '</div>' +
+            (withCat.length ? chead : '') + '<div class="acc-list">' + catBody + '</div></section>' +
+        '</div>' +
+      '</div>' +
+      '<section class="card"><div class="card-head"><h2>Daypart Summary</h2></div><div style="padding:0 10px 10px"><table class="table dsum"><thead><tr><th class="left">Daypart Name</th><th class="left">Daypart Duration</th><th>Forecasted Sales ($)</th><th>Actual Sales ($)</th><th>Variance ($)</th><th>Cumulative Forecast ($)</th><th>Cumulative Actual ($)</th>' +
+        '<th class="cat-col">Catering ($) <span class="new-tag">NEW</span></th><th class="cat-col">Catering Orders</th><th>Actions</th></tr></thead><tbody>' + sum + '</tbody></table></div></section>' +
+    '</div>';
   }
 
   // ---------- render + events ----------
@@ -583,6 +726,13 @@
       case 'mi-add': addItem(el.dataset.pos); break;
       case 'goto-day': e.preventDefault(); prep.date = el.dataset.date; render(); break;
       case 'catview': prep.catView = el.dataset.v; render(); break;
+      case 'dash-d': dash.date = S.addDays(dash.date, +el.dataset.d); dash.openH = dash.openC = null; render(); break;
+      case 'dash-day': e.preventDefault(); dash.date = el.dataset.date; dash.cmp = 'current'; dash.openH = dash.openC = null; render(); break;
+      case 'dash-cmp': if (el.dataset.k === 'wtd') { toast('WTD is not in the prototype.'); break; } dash.cmp = el.dataset.k; render(); break;
+      case 'acc': var key = el.dataset.k === 'h' ? 'openH' : 'openC'; dash[key] = el.parentNode.classList.contains('open') ? '__none' : el.dataset.dp; render(); break;
+      case 'incl-cat': prep.inclCat = !prep.inclCat; localStorage.setItem('pmix.inclCat', prep.inclCat ? '1' : '0'); render(); break;
+      case 'cat-collapse': e.stopPropagation(); prep.catOpen = !prep.catOpen; render(); break;
+      case 'cat-collapse-head': if (!e.target.closest('button,a,input')) { prep.catOpen = !prep.catOpen; render(); } break;
       case 'mi-del': drawerItems().splice(+el.dataset.i, 1); renderItems(); break;
       case 'mi-step':
         var it = drawerItems()[+el.dataset.i];
@@ -632,6 +782,7 @@
     if (mq != null && !(+e.target.value >= 1)) { drawerItems()[+mq].qty = 1; e.target.value = 1; syncAmount(); return; }
     if (e.target.id === 'prepDate' && e.target.value) { prep.date = e.target.value; render(); }
     if (e.target.id === 'dpSel') { prep.dp = e.target.value; render(); }
+    if (e.target.id === 'dashDate' && e.target.value) { dash.date = e.target.value; dash.openH = dash.openC = null; render(); }
   });
   document.addEventListener('keydown', function (e) {
     if (EXT.keydown(e)) return;
@@ -653,7 +804,8 @@
   //   &mi=lasagna      also types "lasagna" into the menu item search
   var qs = new URLSearchParams(location.search);
   // ?day=2 opens the Prep Sheet two days ahead; &cat=order shows the By Order view
-  if (qs.get('day') && currentRoute() === 'prep/sheet') { prep.date = S.addDays(S.today(), +qs.get('day') || 0); if (qs.get('cat')) prep.catView = qs.get('cat'); if (qs.get('view')) prep.view = qs.get('view'); if (qs.get('dp')) prep.dp = qs.get('dp'); render(); }
+  if (qs.get('day') && currentRoute() === 'prep/sheet') { prep.date = S.addDays(S.today(), +qs.get('day') || 0); if (qs.get('cat')) prep.catView = qs.get('cat'); if (qs.get('view')) prep.view = qs.get('view'); if (qs.get('incl')) prep.inclCat = qs.get('incl') === '1'; if (qs.get('dp')) prep.dp = qs.get('dp'); render(); }
+  if (qs.get('day') && currentRoute() === 'prep/dashboard') { dash.date = S.addDays(S.today(), +qs.get('day') || 0); render(); }
   if (qs.get('open') && currentRoute() === 'forecast/catering') {
     var oid = qs.get('open');
     openDrawer(oid === 'add' ? null : S.orders().find(function (o) { return o.id === oid; }) || null);

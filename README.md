@@ -15,7 +15,8 @@ No build step: open `index.html` in a browser.
 | App Settings › Zip Forecasting (hub) | `index.html#/forecast/hub` |
 | Zip Forecasting › Catering Sales | `index.html#/forecast/catering`. Demo links: `?open=add` opens the Add drawer, `?open=c2` opens order c2 for edit, and adding `&mi=lasagna` also searches the menu |
 | App Settings › Zip Forecasting › Forecast Settings | `index.html#/forecast/settings` |
-| Zip Prep & Pull › Prep Sheet | `index.html#/prep/sheet`. Demo: `?day=2` opens the sheet 2 days ahead, `&cat=order` shows the By Order view, and `&view=daypart&dp=Lunch` opens the Daypart View on Lunch |
+| Zip Prep & Pull › Dashboard | `index.html#/prep/dashboard`. Demo: `?day=2` opens the dashboard on a day with catering |
+| Zip Prep & Pull › Prep Sheet | `index.html#/prep/sheet`. `&incl=1` turns **Include Catering** on. Demo: `?day=2` opens the sheet 2 days ahead, `&cat=order` shows the By Order view, and `&view=daypart&dp=Lunch` opens the Daypart View on Lunch |
 
 The app opens on the landing page. Click the logo to return to it. Switch apps or open App Settings from **My App ▾** in the top bar. **Reset demo data** there clears what the demo saved in the browser.
 
@@ -58,6 +59,14 @@ Catering orders in the demo are invented (example.com contacts); no real custome
   - **Prep item › General › Batch & Recipe Unit**: Enable Recipe Unit, Recipe Unit, and No. of Recipe Units in a Batch, giving batch size = `prepBatchQnt()`. This drives how nested prep is scaled.
   - **Ingredient Usage**: ingredients for 1 item through every prep level, with cost. This is the same explosion `RecipeExplodeService` uses for `EOCustFinalRecipe`.
   - Real data: batch sizes are not exported yet (query 04 now selects them), so they are 1. When a nested prep's parent has batch size 1, the recipe preview warns and links to that prep's General tab.
+- [x] **Include Catering** toggle on the Prep Sheet (seniors' suggestion)
+  - **Off** (default): catering is shown in its own **Catering Prep** section, which can be collapsed or expanded by clicking its header or the chevron.
+  - **On**: there is no separate section. Each catering need is added into the Needs of the daypart it must be ready by, on the same prep row, so Prep Qty = forecast need + catering − on hand. Cells that include catering are tinted and show "incl. X catering", with a tooltip giving the order breakdown. Rows are marked with a fork/knife icon. A prep that appears only through catering gets its own row. A summary line lists the included orders, and also any menu items that have no recipe.
+  - The choice is remembered (`localStorage`). The daypart KPI cards show "+ $X catering · N orders" in both modes.
+  - The "Catering prep · next 7 days" strip was removed.
+- [x] **Prep & Pull Dashboard** (from the live screenshot): date nav; **Comparison Graph** (cumulative forecast area, actual line for time already passed, Current / Previous week); **Historical Daypart Needs** (an accordion per daypart, current daypart open); **Daypart Summary**.
+  - Catering added: a **Catering Daypart Needs** panel in the same accordion style. It has one panel per daypart that catering must be ready by, showing orders, prep needs (nested included), prep qty, status, and a link to the Prep Sheet's Daypart View. The next daypart with catering is open by default.
+  - The Daypart Summary gets Catering ($) and Catering Orders columns, and the graph marks each order's ready-by time with a dashed line.
 - [x] Dayparts on the Prep Sheet (as in the live app)
   - Sample data has 4 dayparts, the same as the live Daypart screen: Morning 2:00a–6:00a, Breakfast 7:00a–10:00a, Lunch 11:00a–4:00p, Dinner 7:00p–11:00p. Each has its own share of the day's forecast and its own needs. Some preps are only in some dayparts and show "-" in the others.
   - **Day View**: the Forecasted Sales card, then one card per daypart. The Daily Prep table has one Needs / On Hand / Prep Qty group per daypart.
