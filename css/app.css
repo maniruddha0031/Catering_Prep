@@ -613,3 +613,17 @@ body.app-inv  { --accent: #7b5cf0; --accent-ink: #3b2a8f; --accent-soft: #eee9ff
 .act-g, .act-b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; margin-right: 6px; }
 .act-g { background: #15803d; } .act-b { background: #111; }
 .act-g .icon, .act-b .icon { stroke: #fff; width: 14px; height: 14px; }
+
+/* KPI cards aligned over each daypart's columns */
+.kpi-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 10px 0; }
+.kpi-tbl td { padding: 0 0 0 8px; vertical-align: stretch; }
+.kpi-tbl td:first-child { padding-left: 0; }
+.kpi-tbl .kpi { height: 70px; }
+.kpi-tbl .kpi .l { text-transform: none; }
+.kpi-tbl .kpi.teal .l { text-transform: uppercase; }
+.kpi .dp-r { opacity: .8; font-size: 10.5px; margin-left: 4px; }
+.table.dpt th.dp-first, .table.dpt td.dp-first { border-left: 2px solid #d9cffb; }
+.table.dpt thead th { background: var(--head); }
+.table.cat.dpt { margin: 0; }
+.table.cat.dpt td.has-cat { background: #f6f2ff; }
+.cat-foot { padding: 6px 12px 8px; font-size: 11px; }

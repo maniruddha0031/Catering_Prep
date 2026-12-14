@@ -391,6 +391,15 @@
   // Daypart View shows the daypart running now (between dayparts: the next one) unless one was picked
   function activeDp() { return prep.dp && dpByName(prep.dp).name === prep.dp ? prep.dp : S.currentDaypart().name; }
 
+  // Same column layout for the KPI row, the Catering table and the Daily Prep table, so each daypart card sits
+  // right above its own Needs / On Hand / Prep Qty columns (as on the live sheet).
+  function sheetCols(dv, n) {
+    return '<colgroup><col style="width:' + (dv ? 16 : 13) + '%"><col style="width:' + (dv ? 14 : 10) + '%">' + new Array(n + 1).join('<col><col><col>') + '</colgroup>';
+  }
+  function sheetHead(dps, needsLabel) {
+    return '<tr><th class="left">Prep Name</th><th class="left">Prep Unit</th>' + dps.map(function () {
+      return '<th class="dp-first">' + needsLabel + '</th><th>On Hand</th><th>Prep Qty</th>'; }).join('') + '</tr>';
+  }
   function cateringCard(cp, dv, cur) {
     var curDp = dpByName(cur);
     var sub = dv
@@ -430,32 +439,41 @@
     if (cp.orders.some(function (o) { return o.readyEarly; })) {
       notes += '<div class="cat-note warn no-print">An order must be ready before the first daypart (' + esc(S.dayparts[0].name) + ' starts ' + fmtMin(S.dayparts[0].start) + ') - it is shown under ' + esc(S.dayparts[0].name) + '; the kitchen may need to prep it the day before.</div>';
     }
-    return '<div class="cat-card">' + head + strip + notes + (prep.catView === 'order' ? catByOrder(cp) : catByItem(cp)) + '</div>';
+    return '<div class="cat-card">' + head + strip + notes + (prep.catView === 'order' ? catByOrder(cp) : catByItem(cp, dv ? [dpByName(cur)] : S.dayparts, dv)) + '</div>';
   }
-  function catByItem(cp) {
+  function catByItem(cp, showDps, dv) {
     if (!cp.rows.length) return '<div class="cat-empty">None of the menu items on these orders has a recipe with prep items yet.</div>';
-    function so(r) { var o = S.stationOrder[r.station]; return o == null ? 99 : o; }
-    var body = S.dayparts.filter(function (d) { return cp.rows.some(function (r) { return r.daypart === d.name; }); }).map(function (d) {
-      var rows = cp.rows.filter(function (r) { return r.daypart === d.name; }).sort(function (a, b) { return so(a) - so(b) || a.name.localeCompare(b.name); });
-      var n = cp.orders.filter(function (o) { return o.readyDp === d.name; }).length;
-      return '<tr class="group dp-group"><td colspan="6">' + I('sun', 'sm') + 'READY BY ' + esc(d.name.toUpperCase()) + ' <span>' + dpRange(d) + ' · ' + n + (n === 1 ? ' order' : ' orders') + '</span></td></tr>' + rows.map(function (r) {
-        var pq = Math.max(0, r.needs - (+r.onHand || 0));
-        var byOrder = {};
-        r.breakdown.forEach(function (b) { byOrder[b.orderName] = (byOrder[b.orderName] || 0) + b.qty; });
-        var tip = r.breakdown.map(function (b) { return b.orderName + ': ' + b.trays + ' x ' + b.item + (b.via.length ? ' > ' + b.via.join(' > ') : '') + ' x ' + b.perTray + ' = ' + qty(b.qty); }).join('\n');
+    // one row per prep item; the catering need sits in the daypart it must be ready by, "-" elsewhere
+    var byPrep = {};
+    cp.rows.forEach(function (r) {
+      var x = byPrep[r.prepId] || (byPrep[r.prepId] = { name: r.name, unit: r.unit, station: r.station, cells: {}, bd: [] });
+      x.cells[r.daypart] = r; x.bd = x.bd.concat(r.breakdown);
+    });
+    var groups = {};
+    Object.keys(byPrep).forEach(function (k) { var r = byPrep[k], g = r.station || 'Catering Prep Items'; (groups[g] = groups[g] || []).push(r); });
+    var cols = 2 + showDps.length * 3;
+    var body = Object.keys(groups).sort(function (a, b) {
+      var oa = S.stationOrder[a], ob = S.stationOrder[b];
+      return (oa != null && ob != null) ? oa - ob : (a < b ? -1 : 1);
+    }).map(function (g) {
+      return '<tr class="group"><td colspan="' + cols + '">' + esc(g) + '</td></tr>' + groups[g].sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (x) {
         var parents = {};
-        r.breakdown.forEach(function (b) { if (b.via.length) parents[b.via[b.via.length - 1]] = true; });
-        var inside = Object.keys(parents);
-        var direct = r.breakdown.some(function (b) { return !b.via.length; });
-        return '<tr><td class="left">' + esc(r.name) + (inside.length ? ' <span class="nest-tag" title="Made as part of another prep\'s recipe">NESTED</span><div class="nest-in">' + (direct ? 'direct + ' : '') + 'in ' + inside.map(esc).join(', ') + '</div>' : '') + '</td><td class="left">' + esc(r.unit) + '</td>' +
-          '<td class="num" title="' + esc(tip) + '"><b>' + qty(r.needs) + '</b></td>' +
-          '<td><input class="qty" type="number" step="0.01" min="0" data-oh="' + esc(r.key) + '" value="' + (+r.onHand || 0) + '"></td>' +
-          '<td class="num" data-pq="' + esc(r.key) + '" data-needs="' + r.needs + '">' + qty(pq) + '</td>' +
-          '<td class="left">' + Object.keys(byOrder).map(function (n) { return '<span class="ord-chip">' + esc(n) + ' <b>' + qty(byOrder[n]).replace(/\.00$/, '') + '</b></span>'; }).join('') + '</td></tr>';
+        x.bd.forEach(function (b) { if (b.via.length) parents[b.via[b.via.length - 1]] = true; });
+        var inside = Object.keys(parents), direct = x.bd.some(function (b) { return !b.via.length; });
+        return '<tr><td class="left">' + esc(x.name) + (inside.length ? ' <span class="nest-tag" title="Made as part of another prep\'s recipe">NESTED</span><div class="nest-in">' + (direct ? 'direct + ' : '') + 'in ' + inside.map(esc).join(', ') + '</div>' : '') + '</td>' +
+          '<td class="left">' + esc(x.unit) + '</td>' + showDps.map(function (d) {
+            var r = x.cells[d.name];
+            if (!r) return '<td class="num muted dp-first">-</td><td></td><td class="num muted">-</td>';
+            var pq = Math.max(0, r.needs - (+r.onHand || 0));
+            var tip = r.breakdown.map(function (b) { return b.orderName + ': ' + b.trays + ' x ' + b.item + (b.via.length ? ' > ' + b.via.join(' > ') : '') + ' x ' + b.perTray + ' = ' + qty(b.qty); }).join('\n');
+            return '<td class="num dp-first has-cat" title="' + esc(tip) + '"><b>' + qty(r.needs) + '</b></td>' +
+              '<td><input class="qty" type="number" step="0.01" min="0" data-oh="' + esc(r.key) + '" value="' + (+r.onHand || 0) + '"></td>' +
+              '<td class="num" data-pq="' + esc(r.key) + '" data-needs="' + r.needs + '">' + qty(pq) + '</td>';
+          }).join('') + '</tr>';
       }).join('');
     }).join('');
-    return '<table class="table prep cat"><colgroup><col style="width:17%"><col style="width:9%"><col style="width:11%"><col style="width:15%"><col style="width:11%"><col></colgroup>' +
-      '<thead><tr><th class="left">Prep Name</th><th>Prep Unit</th><th>Catering Needs</th><th>On Hand</th><th>Prep Qty</th><th class="left">For Orders</th></tr></thead><tbody>' + body + '</tbody></table>';
+    return '<table class="table prep dpt cat">' + sheetCols(dv, showDps.length) + '<thead>' + sheetHead(showDps, dv ? 'Catering Needs' : 'Needs') + '</thead><tbody>' + body + '</tbody></table>' +
+      '<div class="cat-foot muted">Hover a Catering Needs value to see which orders it is for, or switch to <b>By Order</b>.</div>';
   }
   function catByOrder(cp) {
     return cp.orders.map(function (o) {
@@ -535,10 +553,8 @@
             showDps.map(function (d) { return cells(r.cells[d.name]); }).join('') + '</tr>';
         }).join('');
     }).join('');
-    var headTop = '<tr><th class="left" rowspan="2">Prep Name</th><th rowspan="2">Prep Unit</th>' + showDps.map(function (d) {
-      return '<th colspan="3" class="dp-th">' + esc(d.name) + ' <span>' + dpRange(d) + '</span></th>'; }).join('') + '</tr>';
-    var headSub = '<tr>' + showDps.map(function () { return '<th>Needs' + (inc ? ' <span class="th-sub">incl. catering</span>' : '') + '</th><th>On Hand</th><th>Prep Qty</th>'; }).join('') + '</tr>';
-    var colg = '<colgroup><col style="width:' + (dv ? 16 : 13) + '%"><col style="width:' + (dv ? 14 : 10) + '%">' + showDps.map(function () { return '<col><col><col>'; }).join('') + '</colgroup>';
+    var head = sheetHead(showDps, 'Needs' + (inc ? ' <span class="th-sub">incl. catering</span>' : ''));
+    var colg = sheetCols(dv, showDps.length);
 
     var missingNote = S.missing.indexOf('prepItems') >= 0
       ? '<div class="dev-note no-print">Prep stations aur units 04_prep_items.csv se aayenge — woh export abhi recipes wala data hai, isliye items "All Prep Items" mein hain.</div>' : '';
@@ -568,16 +584,15 @@
         '<button class="btn ghost" data-act="print">' + I('print', 'sm') + 'Print ' + I('chevDown', 'sm') + '</button>' +
       '</div>' +
       '<div style="padding:0 14px">' +
-        '<div class="kpis dp" style="grid-template-columns:' + (dv ? '1fr 3fr' : '1.45fr repeat(' + showDps.length + ', 1fr)') + '">' +
-          '<div class="kpi teal"><span class="ic">' + I('percent') + '</span><div><div class="v">' + money(sheet.dayFctSales) + '</div><div class="l">FORECASTED SALES</div></div></div>' +
+        '<table class="kpi-tbl">' + colg + '<tr><td colspan="2"><div class="kpi teal"><span class="ic">' + I('percent') + '</span><div><div class="v">' + money(sheet.dayFctSales) + '</div><div class="l">FORECASTED SALES</div></div></div></td>' +
           showDps.map(function (d) {
-            return '<div class="kpi purple"><span class="ic">' + I('sun') + '</span><div><div class="v">' + money(sheet.dpSales[d.name] || 0) + '</div><div class="l">' + esc(d.name) +
-              (dv ? ' · ' + dpRange(d) + (d.name === now ? ' · current daypart' : '') : '') + '</div>' + catOf(d) + '</div></div>';
+            return '<td colspan="3"><div class="kpi purple"><span class="ic">' + I('sun') + '</span><div><div class="v">' + money(sheet.dpSales[d.name] || 0) + '</div><div class="l">' + esc(d.name) +
+              ' <span class="dp-r">' + dpRange(d) + '</span>' + (dv && d.name === now ? ' · current daypart' : '') + '</div>' + catOf(d) + '</div></div></td>';
           }).join('') +
-        '</div>' +
+        '</tr></table>' +
         (inc ? incSummary : cateringCard(cp, dv, cur)) +
         '<div class="sheet-title">' + I('sheet', 'sm') + (inc ? 'Prep' : 'Daily Prep') + ' <span class="muted">· from the sales forecast' + (inc ? ' + catering' : '') + (dv ? ' · ' + esc(cur) + ' only' : ' · by daypart') + '</span></div>' +
-        '<table class="table prep dpt">' + colg + '<thead>' + headTop + headSub + '</thead>' +
+        '<table class="table prep dpt">' + colg + '<thead>' + head + '</thead>' +
         '<tbody>' + (body || '<tr><td colspan="' + cols + '" class="empty">No prep items for this date.</td></tr>') + '</tbody></table>' +
         missingNote +
       '</div><div style="height:14px"></div></section>';
