@@ -627,3 +627,13 @@ body.app-inv  { --accent: #7b5cf0; --accent-ink: #3b2a8f; --accent-soft: #eee9ff
 .table.cat.dpt { margin: 0; }
 .table.cat.dpt td.has-cat { background: #f6f2ff; }
 .cat-foot { padding: 6px 12px 8px; font-size: 11px; }
+
+/* Catering need hover popup */
+[data-tip] { cursor: help; }
+.tipbox { display: none; position: fixed; z-index: 9999; max-width: 340px; background: #fff; color: #1f2937; border: 1px solid #d9cffb; border-radius: 8px; box-shadow: 0 8px 24px rgba(30,20,80,.18); padding: 10px 12px; font-size: 12px; line-height: 1.45; text-align: left; pointer-events: none; white-space: normal; }
+.tipbox .tip-t { font-size: 11px; font-weight: 700; color: #6d4ae8; text-transform: uppercase; letter-spacing: .03em; margin-bottom: 6px; }
+.tipbox .tip-ord + .tip-ord { border-top: 1px dashed #e5e0f7; margin-top: 7px; padding-top: 7px; }
+.tipbox .tip-h { font-weight: 700; }
+.tipbox .tip-via { color: #6b7280; padding-left: 10px; }
+.tipbox .tip-q { margin-top: 2px; }
+.tipbox .tip-tot { border-top: 1px solid #d9cffb; margin-top: 7px; padding-top: 6px; }

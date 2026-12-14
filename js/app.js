@@ -396,6 +396,20 @@
   function sheetCols(dv, n) {
     return '<colgroup><col style="width:' + (dv ? 16 : 13) + '%"><col style="width:' + (dv ? 14 : 10) + '%">' + new Array(n + 1).join('<col><col><col>') + '</colgroup>';
   }
+  // Hover popup for a catering need: one block per order, each step on its own line.
+  function catTip(bd, unit) {
+    var tot = 0;
+    var blocks = bd.map(function (b) {
+      tot += +b.qty || 0;
+      return '<div class="tip-ord"><div class="tip-h">' + esc(b.orderName) + '</div>' +
+        '<div>' + esc(b.trays) + ' &times; ' + esc(b.item) + '</div>' +
+        (b.via || []).map(function (v) { return '<div class="tip-via">&#8627; ' + esc(v) + '</div>'; }).join('') +
+        (b.perTray != null ? '<div class="tip-via">&times; ' + esc(b.perTray) + ' per item</div>' : '') +
+        '<div class="tip-q">= <b>' + qty(b.qty) + '</b> ' + esc(unit || '') + '</div></div>';
+    }).join('');
+    return '<div class="tip-t">Catering orders</div>' + blocks +
+      (bd.length > 1 ? '<div class="tip-tot">Total <b>' + qty(tot) + '</b> ' + esc(unit || '') + '</div>' : '');
+  }
   function sheetHead(dps, needsLabel) {
     return '<tr><th class="left">Prep Name</th><th class="left">Prep Unit</th>' + dps.map(function () {
       return '<th class="dp-first">' + needsLabel + '</th><th>On Hand</th><th>Prep Qty</th>'; }).join('') + '</tr>';
@@ -465,8 +479,7 @@
             var r = x.cells[d.name];
             if (!r) return '<td class="num muted dp-first">-</td><td></td><td class="num muted">-</td>';
             var pq = Math.max(0, r.needs - (+r.onHand || 0));
-            var tip = r.breakdown.map(function (b) { return b.orderName + ': ' + b.trays + ' x ' + b.item + (b.via.length ? ' > ' + b.via.join(' > ') : '') + ' x ' + b.perTray + ' = ' + qty(b.qty); }).join('\n');
-            return '<td class="num dp-first has-cat" title="' + esc(tip) + '"><b>' + qty(r.needs) + '</b></td>' +
+            return '<td class="num dp-first has-cat" data-tip="' + esc(catTip(r.breakdown, x.unit || r.unit)) + '"><b>' + qty(r.needs) + '</b></td>' +
               '<td><input class="qty" type="number" step="0.01" min="0" data-oh="' + esc(r.key) + '" value="' + (+r.onHand || 0) + '"></td>' +
               '<td class="num" data-pq="' + esc(r.key) + '" data-needs="' + r.needs + '">' + qty(pq) + '</td>';
           }).join('') + '</tr>';
@@ -536,11 +549,11 @@
       return a < b ? -1 : 1;
     });
     var cols = 2 + showDps.length * 3;
-    function cells(it) {
+    function cells(it, unit) {
       if (!it) return '<td class="num muted">-</td><td></td><td class="num muted">-</td>';
       var total = Math.round(((+it.needs || 0) + (it.cat || 0)) * 100) / 100;
       var pq = Math.max(0, total - (+it.onHand || 0));
-      var catNote = it.cat ? '<div class="cat-in" title="' + esc(it.catBd.map(function (b) { return b.orderName + ': ' + b.trays + ' x ' + b.item + (b.via.length ? ' > ' + b.via.join(' > ') : '') + ' = ' + qty(b.qty); }).join('\n')) + '">' +
+      var catNote = it.cat ? '<div class="cat-in" data-tip="' + esc(catTip(it.catBd, unit)) + '">' +
         'incl. <b>' + qty(it.cat) + '</b> catering</div>' : '';
       return '<td class="num' + (it.cat ? ' has-cat' : '') + '">' + qty(total) + catNote + '</td>' +
         '<td><input class="qty" type="number" step="0.01" min="0" data-oh="' + esc(it.key) + '" value="' + (+it.onHand || 0) + '"></td>' +
@@ -550,7 +563,7 @@
       return '<tr class="group"><td colspan="' + cols + '">' + esc(g) + '</td></tr>' +
         groups[g].sort(function (a, b) { return a.name < b.name ? -1 : 1; }).map(function (r) {
           return '<tr' + (r.hasCat ? ' class="row-cat"' : '') + '><td class="left">' + esc(r.name) + (r.hasCat ? ' <span class="cat-dot" title="Includes catering">' + I('utensils', 'sm') + '</span>' : '') + '</td><td class="left">' + esc(r.unit) + '</td>' +
-            showDps.map(function (d) { return cells(r.cells[d.name]); }).join('') + '</tr>';
+            showDps.map(function (d) { return cells(r.cells[d.name], r.unit); }).join('') + '</tr>';
         }).join('');
     }).join('');
     var head = sheetHead(showDps, 'Needs' + (inc ? ' <span class="th-sub">incl. catering</span>' : ''));
@@ -812,6 +825,18 @@
       if (first) addItem(first.dataset.pos);
     }
   });
+  // Floating tooltip for [data-tip] (formatted HTML, kept inside the viewport)
+  var tipBox = document.createElement('div'); tipBox.className = 'tipbox'; document.body.appendChild(tipBox);
+  document.addEventListener('mouseover', function (e) {
+    var t = e.target.closest && e.target.closest('[data-tip]');
+    if (!t) { tipBox.style.display = 'none'; return; }
+    tipBox.innerHTML = t.getAttribute('data-tip'); tipBox.style.display = 'block';
+    var rc = t.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
+    var left = Math.min(Math.max(8, rc.left + rc.width / 2 - w / 2), window.innerWidth - w - 8);
+    var top = rc.bottom + 6; if (top + h > window.innerHeight - 8) top = Math.max(8, rc.top - h - 6);
+    tipBox.style.left = left + 'px'; tipBox.style.top = top + 'px';
+  });
+  window.addEventListener('scroll', function () { tipBox.style.display = 'none'; }, true);
   window.addEventListener('hashchange', render);
   render();
   // Demo links on #/forecast/catering:
