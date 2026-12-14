@@ -637,3 +637,16 @@ body.app-inv  { --accent: #7b5cf0; --accent-ink: #3b2a8f; --accent-soft: #eee9ff
 .tipbox .tip-via { color: #6b7280; padding-left: 10px; }
 .tipbox .tip-q { margin-top: 2px; }
 .tipbox .tip-tot { border-top: 1px solid #d9cffb; margin-top: 7px; padding-top: 6px; }
+
+/* By Order: one row per prep line */
+.table.ord { table-layout: fixed; }
+.table.ord th { background: #f4f2fb; }
+.table.ord td { vertical-align: middle; padding-top: 7px; padding-bottom: 7px; }
+.table.ord tr.oi-first td { border-top: 2px solid #e3ddf8; }
+.table.ord td.oi { vertical-align: top; background: #fcfbff; border-right: 1px solid var(--line); }
+.table.ord .oi-name { font-weight: 600; color: var(--text); }
+.table.ord .oi-qty { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; background: #ece7fb; color: var(--purple-ink); font-size: 11px; font-weight: 600; }
+.table.ord tr.nested td.pn { color: var(--text-2); }
+.table.ord .arr { color: #a594e8; margin-right: 4px; }
+.table.ord td.calc { color: var(--text-2); font-size: 11.5px; }
+.ord-foot { padding: 6px 10px; font-size: 11px; color: var(--text-2); background: #fafbfe; border-top: 1px solid var(--line); }
