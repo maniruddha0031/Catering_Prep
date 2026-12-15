@@ -587,7 +587,7 @@
     var dpPick = dv ? '<label class="dp-pick no-print">' + I('sun', 'sm') + '<select id="dpSel">' + S.dayparts.map(function (d) {
       return '<option value="' + esc(d.name) + '"' + (d.name === cur ? ' selected' : '') + '>' + esc(d.name) + ' · ' + dpRange(d) + (d.name === now ? '  (now)' : '') + '</option>'; }).join('') + '</select></label>' : '';
     var catSw = '<label class="incl-cat no-print" title="On: catering needs are added into each daypart\'s Needs. Off: catering is shown in its own section.">' +
-      '<button class="switch' + (inc ? ' on' : '') + '" data-act="incl-cat"><span class="lbl">' + (inc ? 'YES' : 'NO') + '</span></button>Include Catering</label>';
+      '<span>Include Catering</span><button type="button" role="switch" aria-checked="' + inc + '" class="inc-sw' + (inc ? ' on' : '') + '" data-act="incl-cat"><span class="lbl">' + (inc ? 'ON' : 'OFF') + '</span></button></label>';
 
     // Include Catering ON: one summary line instead of the Catering Prep card
     var incSummary = '';
