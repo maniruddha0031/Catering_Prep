@@ -376,8 +376,8 @@
   // ======================================================================
   // Zip Prep & Pull > Prep Sheet
   // ======================================================================
-  // inclCat: "Include Catering" toggle - on: catering needs are added into each daypart's quantities; off: separate Catering Prep card
-  var prep = { date: S.today(), view: 'day', catView: 'item', dp: null, inclCat: localStorage.getItem('pmix.inclCat') === '1', catOpen: true };
+  // inclCat: "Include Catering" toggle - on: catering needs are added into each daypart's quantities; off: separate Catering Prep card. Default ON
+  var prep = { date: S.today(), view: 'day', catView: 'item', dp: null, inclCat: localStorage.getItem('pmix.inclCat2') !== '0', catOpen: true };
 
   function dayLabel(iso) {
     var d = new Date(iso + 'T00:00');
@@ -771,7 +771,7 @@
       case 'dash-day': e.preventDefault(); dash.date = el.dataset.date; dash.cmp = 'current'; dash.openH = dash.openC = null; render(); break;
       case 'dash-cmp': if (el.dataset.k === 'wtd') { toast('WTD is not in the prototype.'); break; } dash.cmp = el.dataset.k; render(); break;
       case 'acc': var key = el.dataset.k === 'h' ? 'openH' : 'openC'; dash[key] = el.parentNode.classList.contains('open') ? '__none' : el.dataset.dp; render(); break;
-      case 'incl-cat': prep.inclCat = !prep.inclCat; localStorage.setItem('pmix.inclCat', prep.inclCat ? '1' : '0'); render(); break;
+      case 'incl-cat': prep.inclCat = !prep.inclCat; localStorage.setItem('pmix.inclCat2', prep.inclCat ? '1' : '0'); render(); break;
       case 'cat-collapse': e.stopPropagation(); prep.catOpen = !prep.catOpen; render(); break;
       case 'cat-collapse-head': if (!e.target.closest('button,a,input')) { prep.catOpen = !prep.catOpen; render(); } break;
       case 'mi-del': drawerItems().splice(+el.dataset.i, 1); renderItems(); break;
