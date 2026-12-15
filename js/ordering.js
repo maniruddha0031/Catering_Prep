@@ -623,6 +623,79 @@ window.PmixOrdering = function (ctx, UI) {
         : '<div class="cs-empty big">' + I('box') + '<div>No data to display</div></div>') + '<div style="height:12px"></div></section>');
   }
 
+  // ---------- Usage & Coverage (NEW) ----------
+  // Per ingredient: what is on hand, how much DAILY use (forecast $ x UPT) and CATERING use will take until the next
+  // delivery, what is left when it arrives, and what the order arriving then must cover. Row click = day by day.
+  function renderUsage() {
+    var us = ui.us = ui.us || { sid: '', cat: localStorage.getItem('pmix.usCat') !== '0', only: false, q: '', open: {} };
+    var p = P(); if (p.cat === '1' && !us._p) { us.only = true; us.cat = true; us._p = 1; } if (p.id && !us._i) { us.open[p.id] = true; us._i = 1; }
+    var wc = us.cat && O.catCfg().enabled, q = us.q.toLowerCase();
+    var list = S.ingredients.map(function (g) { return O.coverage(g.id, wc); }).filter(function (c) {
+      if (!c || (!c.upt && !c.hasCat)) return false;
+      if (us.sid && c.supplier.id !== us.sid) return false;
+      if (wc && us.only && !c.hasCat) return false;
+      return !q || c.ingr.name.toLowerCase().indexOf(q) >= 0;
+    });
+    function rank(c) { return c.shortBeforeD ? 0 : c.totalCases ? 1 : 2; }
+    list.sort(function (a, b) { return rank(a) - rank(b) || (b.hasCat - a.hasCat) || a.ingr.name.localeCompare(b.ingr.name); });
+    var nShort = list.filter(function (c) { return c.shortBeforeD; }).length, nOrder = list.filter(function (c) { return c.totalCases; }).length, nCat = list.filter(function (c) { return c.hasCat; }).length;
+    function u(c, n) { return q2(n) + ' <span class="muted">' + esc(c.ingr.unit) + '</span>'; }
+    function catCell(c, n, seg) {
+      if (!n) return '<td class="num muted">-</td>';
+      var names = c.days.filter(function (d) { return d.cat && (seg === 'A' ? d.date < c.D : d.date >= c.D); }).map(function (d) { return d.catOrders.map(function (o) { return esc(o.name) + ' · prep ' + dl(d.date) + ' · ' + q2(o.qty) + ' ' + esc(c.ingr.unit); }).join('<br>'); }).join('<br>');
+      return '<td class="num has-cat" data-tip="' + esc('<div class="tip-t">Catering use</div>' + names) + '"><b>' + q2(n) + '</b></td>';
+    }
+    function status(c) {
+      if (c.shortBeforeD) return '<span class="st-chip todo">Runs out ' + dl(c.runOut) + '</span>';
+      if (c.totalCases) return '<span class="st-chip part">Order ' + c.totalCases + ' case' + (c.totalCases > 1 ? 's' : '') + '</span>';
+      return '<span class="st-chip ok">Covered</span>';
+    }
+    var nCols = wc ? 11 : 8;
+    var body = list.map(function (c) {
+      var open = us.open[c.ingr.id];
+      var row = '<tr class="us-row' + (open ? ' on' : '') + (c.hasCat ? ' row-cat' : '') + '" data-act="us-open" data-id="' + esc(c.ingr.id) + '">' +
+        '<td class="left"><span class="us-car">' + I(open ? 'chevDown' : 'chevRight', 'xs') + '</span><b>' + esc(c.ingr.name) + '</b>' + (c.hasCat ? ' <span class="cat-chip">' + I('utensils', 'xs') + 'Catering</span>' : '') + '<div class="muted sm">' + esc(c.supplier.name) + '</div></td>' +
+        '<td class="left nowrap"><b>' + dl(c.D) + '</b><div class="muted sm">order by ' + (c.cut.cutDate ? dl(c.cut.cutDate) + ' ' + tm(c.cut.cutMin) : '-') + '</div></td>' +
+        '<td class="num">' + u(c, c.onHand) + '</td><td class="num">' + (c.A.inTr + c.B.inTr ? q2(c.A.inTr + c.B.inTr) : '<span class="muted">-</span>') + '</td>' +
+        '<td class="num us-a">' + q2(c.A.daily) + '</td>' + (wc ? catCell(c, c.A.cat, 'A') : '') +
+        '<td class="num us-a' + (c.leftAtD < 0 ? ' neg' : '') + '"><b>' + q2(c.leftAtD) + '</b></td>' +
+        '<td class="num">' + q2(c.B.daily) + '</td>' + (wc ? catCell(c, c.B.cat, 'B') : '') +
+        '<td class="num"><b>' + c.totalCases + '</b>' + (wc && c.catCases ? '<div class="muted sm">' + c.regCases + ' + ' + c.catCases + ' catering</div>' : '') + '</td>' +
+        '<td>' + status(c) + '</td></tr>';
+      return row + (open ? '<tr class="us-kid"><td colspan="' + nCols + '">' + usageDetail(c, wc) + '</td></tr>' : '');
+    }).join('');
+    var sups = O.suppliers().map(function (x) { return '<option value="' + x.id + '"' + (x.id === us.sid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
+    var bar = '<div class="ord-bar"><select class="select sup-sel" id="usSup"><option value="">All suppliers</option>' + sups + '</select>' +
+      '<input class="input us-q" id="usQ" placeholder="Search item…" value="' + esc(us.q) + '">' + '<span class="spacer"></span>' +
+      (wc ? '<label class="us-only"><input type="checkbox" id="usOnly"' + (us.only ? ' checked' : '') + '> Catering items only</label>' : '') +
+      '<label class="incl-cat no-print" title="On: catering orders are counted in the usage. Off: daily use only, as today."><span>Show Catering</span><button type="button" class="inc-sw' + (us.cat ? ' on' : '') + '" data-act="us-cat"><span class="lbl">' + (us.cat ? 'ON' : 'OFF') + '</span></button></label></div>';
+    var kpis = '<div class="us-kpis"><div class="us-k red"><b>' + nShort + '</b><span>run out before the next delivery</span></div><div class="us-k amber"><b>' + nOrder + '</b><span>need an order for the next delivery</span></div>' +
+      (wc ? '<div class="us-k purple"><b>' + nCat + '</b><span>used by catering orders</span></div>' : '') +
+      '<div class="us-k note">Daily use = usage per $1000 (UPT) × forecast sales. Catering use = menu qty × recipe, on the catering order\'s prep date. Click a row to see it day by day.</div></div>';
+    var th = '<thead><tr class="us-grp"><th rowspan="2" class="left">Item</th><th rowspan="2" class="left">Next delivery</th><th rowspan="2">On Hand</th><th rowspan="2">In Transit</th>' +
+      '<th colspan="' + (wc ? 3 : 2) + '" class="us-a">Until next delivery</th><th colspan="' + (wc ? 2 : 1) + '">Next delivery window</th><th rowspan="2">Suggested<br>cases</th><th rowspan="2">Status</th></tr>' +
+      '<tr><th class="us-a">Daily use</th>' + (wc ? '<th class="us-a">Catering use</th>' : '') + '<th class="us-a">Left at delivery</th><th>Daily use</th>' + (wc ? '<th>Catering use</th>' : '') + '</tr></thead>';
+    return page('<section class="card">' + head('analysis', 'Usage &amp; Coverage ' + newTag) + bar + kpis +
+      '<div class="list-wrap"><table class="table set us-t">' + th + '<tbody>' + (body || '<tr><td colspan="' + nCols + '" class="empty">No items.</td></tr>') + '</tbody></table></div><div style="height:12px"></div></section>');
+  }
+  function usageDetail(c, wc) {
+    var un = esc(c.ingr.unit), cs = c.v.baseUnitsPerCase;
+    var rows = c.days.map(function (d) {
+      var tag = d.isD ? '<span class="us-tag d">Next delivery</span>' : d.isH ? '<span class="us-tag h">Following delivery</span>' : '';
+      return '<tr class="' + (d.isD ? 'us-d' : '') + (d.close < 0 ? ' us-neg' : '') + '"><td class="left nowrap">' + dl(d.date) + ' ' + tag + '</td><td class="num">' + money(d.fct) + '</td><td class="num">' + q2(d.daily) + '</td>' +
+        (wc ? '<td class="left">' + (d.cat ? '<b>' + q2(d.cat) + '</b> <span class="muted">' + d.catOrders.map(function (o) { return esc(o.name); }).join(', ') + '</span>' : '<span class="muted">-</span>') + '</td>' : '') +
+        '<td class="num">' + (d.inbound || d.order ? '+' + q2(d.inbound + d.order) + (d.order ? '<div class="muted sm">suggested order (' + c.totalCases + ' case' + (c.totalCases === 1 ? '' : 's') + ')</div>' : '') : '<span class="muted">-</span>') + '</td><td class="num"><b>' + q2(d.close) + '</b></td></tr>';
+    }).join('');
+    var f = '<div class="us-f"><div class="t">How the suggestion is worked out</div>' +
+      '<div>Daily use = ' + q2(c.upt) + ' ' + un + ' per $1000 × forecast $</div>' +
+      '<div>Until ' + dl(c.D) + ': on hand ' + q2(c.onHand) + (c.A.inTr ? ' + in transit ' + q2(c.A.inTr) : '') + ' − daily ' + q2(c.A.daily) + (wc ? ' − catering ' + q2(c.A.cat) : '') + ' = <b' + (c.leftAtD < 0 ? ' class="neg"' : '') + '>' + q2(c.leftAtD) + ' ' + un + ' left</b></div>' +
+      '<div>' + dl(c.D) + ' → ' + dl(c.H) + ': daily ' + q2(c.B.daily) + (wc ? ' + catering ' + q2(c.B.cat) : '') + ' ' + un + '</div>' +
+      '<div>Order = ' + q2(c.A.daily + c.B.daily) + ' daily' + (wc ? ' + ' + q2(c.A.cat + c.B.cat) + ' catering' : '') + ' − ' + q2(c.avail) + ' on hand &amp; in transit = <b>' + q2(Math.max(0, c.need)) + ' ' + un + '</b> → ' + q2(Math.max(0, c.need)) + ' ÷ ' + q2(cs) + ' per case, rounded up = <b>' + c.totalCases + ' case' + (c.totalCases === 1 ? '' : 's') + '</b>' + (wc && c.catCases ? ' (' + c.regCases + ' regular + ' + c.catCases + ' for catering)' : '') + '</div>' +
+      (c.shortBeforeD ? '<div class="neg"><b>Runs out on ' + dl(c.runOut) + ', before the next delivery.</b> An order cannot arrive in time: transfer from another site, buy locally, or order from another supplier item.</div>' : '') +
+      '<div class="muted">Order by ' + (c.cut.cutDate ? dl(c.cut.cutDate) + ' ' + tm(c.cut.cutMin) : '-') + ' (supplier cut-off) for delivery ' + dl(c.D) + '.</div></div>';
+    return '<div class="us-detail">' + f + '<table class="table us-days"><thead><tr><th class="left">Day</th><th>Forecast $</th><th>Daily use</th>' + (wc ? '<th class="left">Catering use</th>' : '') + '<th>Arriving</th><th>On hand at day end</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
   // ---------- Credit Memo ----------
   function renderCredits() {
     var st = UI.ls('ocm'), all = O.credits().filter(function (c) { return UI.matchQ(st, supName(c.supplierId), c.no + ' ' + c.po + ' ' + c.invoice); });
@@ -747,6 +820,7 @@ window.PmixOrdering = function (ctx, UI) {
   var routes = {
     'ord/dashboard': { app: 'ord', render: renderDash },
     'ord/ordering': { app: 'ord', render: renderOrdering },
+    'ord/usage': { app: 'ord', render: renderUsage },
     'ord/checkout': { app: 'ord', render: renderConfirm, nav: 'ord/ordering' },
     'ord/history': { app: 'ord', render: renderHistory2 },
     'ord/credits': { app: 'ord', render: renderCredits },
@@ -778,6 +852,7 @@ window.PmixOrdering = function (ctx, UI) {
   var apps = { ord: { title: 'Zip Ordering', icon: 'cart', nav: [
     { label: 'Dashboard', icon: 'home', route: 'ord/dashboard' },
     { label: 'Ordering', icon: 'cart', route: 'ord/ordering' },
+    { label: 'Usage & Coverage', icon: 'analysis', route: 'ord/usage' },
     { label: 'Catering Orders', icon: 'utensils', route: 'ord/catering' },
     { label: 'Historical Orders', icon: 'report', route: 'ord/history' },
     { label: 'Invoices', icon: 'invoice', route: 'ord/invoices' },
@@ -811,6 +886,8 @@ window.PmixOrdering = function (ctx, UI) {
     click: function (act, el, e) {
       switch (act) {
         case 'ord-ver': var c = O.catCfg(); c.display = el.dataset.v; O.saveCatCfg(c); toast(VER[c.display] + ' · ' + VNAME[c.display]); render(); return true;
+        case 'us-cat': ui.us.cat = !ui.us.cat; localStorage.setItem('pmix.usCat', ui.us.cat ? '1' : '0'); render(); return true;
+        case 'us-open': ui.us.open[el.dataset.id] = !ui.us.open[el.dataset.id]; render(); return true;
         case 'ord-catdd': ui.catDDOpen = !ui.catDDOpen; render(); return true;
         case 'ord-qtg': ui.qOpen = !ui.qOpen; if (!ui.qOpen) ui.q = ''; render(); if (ui.qOpen) { var qi = document.getElementById('ordQ'); if (qi) qi.focus(); } return true;
         case 'ord-incl': ui.inclCat = !ui.inclCat; localStorage.setItem('pmix.ordIncl', ui.inclCat ? '1' : '0'); ui.qty = {}; render(); return true;
@@ -949,6 +1026,9 @@ window.PmixOrdering = function (ctx, UI) {
       if (t.id === 'ptView') { ui.pt.view = t.value; ui.pt.key = null; render(); return true; }
       if (t.id === 'ptKey') { ui.pt.key = t.value; render(); return true; }
       if (t.id === 'ptWk') { ui.pt.wk = +t.value; render(); return true; }
+      if (t.id === 'usSup') { ui.us.sid = t.value; render(); return true; }
+      if (t.id === 'usOnly') { ui.us.only = t.checked; render(); return true; }
+      if (t.id === 'usQ') { ui.us.q = t.value; render(); return true; }
       if (t.id === 'iuCat') { ui.iu.cat = t.value; ui.iu.open = {}; render(); return true; }
       if (t.id === 'cmItem' && t.value) { var cmc = O.credit(P().id), vv0 = O.vit(t.value); cmc.lines.push({ sku: vv0.sku, qty: 1, price: vv0.price }); O.saveCredit(cmc.id, {}); render(); return true; }
       var cml = t.getAttribute && t.getAttribute('data-cml');

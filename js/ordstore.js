@@ -250,6 +250,54 @@ window.OrdStore = (function (S) {
       windowOrders: co.filter(function (o) { return o.prepDate >= D && o.prepDate < H; })
     };
   }
+  // ---------- usage & coverage (proposed algorithm, one ingredient) ----------
+  // Splits what is on hand into DAILY use (UPT x forecast $) and CATERING use (orders by prep date), day by day:
+  //   A = tomorrow .. day before the next delivery D   -> must be covered by on hand + in transit
+  //   B = D .. H (the delivery after D)                -> must be covered by the order that arrives on D
+  //   order (base) = dailyA + catA + dailyB + catB - (on hand + in transit)    (catering before D also eats on hand)
+  //   regular cases = ceil(max(0, dailyA + dailyB - on hand - in transit) / case);  catering cases = total - regular
+  function coverage(ingrId, withCat) {
+    var v = primaryVit(ingrId); if (!v) return null;
+    v = vitCfg(v);
+    var sid = v.supplierId, D = selDelivery(sid); if (!D) return null;
+    var H = deliveryAfter(sid, D), today = S.today(), tom = S.addDays(today, 1), u = upt[ingrId] || 0, s = site(ingrId), g = ingr(ingrId);
+    var cal = deliveryDates(sid, 6).find(function (x) { return x.date === D; }) || {};
+    var useCat = withCat && st.catCfg.enabled, catBy = {};
+    if (useCat) cateringOrders().forEach(function (o) {
+      if (o.prepDate < tom || o.prepDate > H) return;
+      var oi = orderIngredients(o)[ingrId]; if (!oi) return;
+      (catBy[o.prepDate] = catBy[o.prepDate] || []).push({ id: o.id, name: o.name, qty: oi.qty, when: o.when });
+    });
+    var arr = {};
+    st.orders.forEach(function (o) {
+      if (o.status !== 'Submitted' || o.delivery <= today || o.delivery > H) return;
+      o.lines.forEach(function (l) { var x = vitBySku[l.sku]; if (x && x.ingrId === ingrId) arr[o.delivery] = (arr[o.delivery] || 0) + l.qty * x.baseUnitsPerCase; });
+    });
+    var days = [], A = { daily: 0, cat: 0, inTr: 0 }, B = { daily: 0, cat: 0, inTr: 0 }, runOut = null;
+    for (var d = tom; d <= H; d = S.addDays(d, 1)) {
+      var f = fct(d), du = r2(u * f / 1000), cl = catBy[d] || [], cu = r2(cl.reduce(function (t, x) { return t + x.qty; }, 0)), inn = r2(arr[d] || 0);
+      var seg = d < D ? A : B;
+      seg.daily += du; seg.inTr += inn;
+      // catering prepped on H belongs to the next order, as in Suggested Qty
+      if (d < H) seg.cat += cu; else { cu = 0; cl = []; }
+      days.push({ date: d, fct: f, daily: du, cat: cu, catOrders: cl, inbound: inn, isD: d === D, isH: d === H });
+    }
+    ['daily', 'cat', 'inTr'].forEach(function (k) { A[k] = r2(A[k]); B[k] = r2(B[k]); });
+    var avail = r2(s.onHand + A.inTr + B.inTr), cs = v.baseUnitsPerCase;
+    var leftAtD = r2(s.onHand + A.inTr - A.daily - A.cat);
+    var need = r2(A.daily + A.cat + B.daily + B.cat - avail), regNeed = r2(A.daily + B.daily - avail);
+    var total = Math.max(0, Math.ceil(r2(need / cs))), reg = Math.max(0, Math.ceil(r2(regNeed / cs)));
+    // running on hand: the suggested order arrives on D
+    var bal = s.onHand;
+    days.forEach(function (x) {
+      x.order = x.isD ? r2(total * cs) : 0;
+      bal = r2(bal + x.inbound + x.order - x.daily - x.cat); x.close = bal;
+      if (bal < 0 && x.date < D && !runOut) runOut = x.date;
+    });
+    return { ingr: g, v: v, supplier: supplier(sid), D: D, H: H, cut: cal, onHand: s.onHand, upt: r2(u), A: A, B: B, avail: avail,
+      leftAtD: leftAtD, need: need, totalCases: total, regCases: Math.min(reg, total), catCases: total - Math.min(reg, total),
+      shortBeforeD: leftAtD < 0, runOut: runOut, days: days, hasCat: A.cat > 0 || B.cat > 0 };
+  }
   function avgOrder(sku) {
     var from = S.addDays(S.today(), -28), n = 0, q = 0;
     st.orders.forEach(function (o) { if (o.orderedOn >= from) o.lines.forEach(function (l) { if (l.sku === sku) { n++; q += l.qty; } }); });
@@ -425,7 +473,7 @@ window.OrdStore = (function (S) {
     saveVit: saveVit, vitsByIngr: function (id) { return (vitsByIngr[id] || []).map(vitCfg); }, primaryVit: primaryVit,
     cal: calOf, saveCal: saveCal, deliveryDates: deliveryDates, deliveryAfter: deliveryAfter, selDelivery: selDelivery, setDelivery: setDelivery,
     site: site, saveSite: saveSite, upt: function (id) { return upt[id] || 0; }, fct: fct, fctBetween: fctBetween,
-    suggest: suggest, cateringOrders: cateringOrders, orderIngredients: orderIngredients, cateringNeed: cateringNeed, planForOrder: planForOrder, orderStatus: orderStatus,
+    suggest: suggest, coverage: coverage, cateringOrders: cateringOrders, orderIngredients: orderIngredients, cateringNeed: cateringNeed, planForOrder: planForOrder, orderStatus: orderStatus,
     catCfg: catCfg, saveCatCfg: saveCatCfg,
     cart: cart, cartAdd: cartAdd, cartSet: cartSet, cartRemove: cartRemove, cartClear: cartClear,
     orders: function () { return st.orders; }, order: function (po) { return st.orders.find(function (o) { return o.po === po; }); }, checkout: checkout, receive: receive, cancel: cancel,

@@ -335,6 +335,15 @@
     q.value = ''; renderItems(); renderResults(false);
   }
 
+  // Generic reminder after a catering order is saved: catering pulls on the same stock as daily sales.
+  function onHandNote() {
+    var n = document.createElement('div');
+    n.id = 'ohNote'; n.className = 'oh-note';
+    n.innerHTML = '<div class="box" role="dialog" aria-label="Check on hand"><div class="t">' + I('box', 'sm') + 'Check your On Hand</div>' +
+      '<p>This catering order will use ingredients and prep items from your stock. Please check the <b>On Hand</b> of the items it uses - if it is not enough for daily sales <b>and</b> this catering, you may need to place an order.</p>' +
+      '<div class="acts"><a class="btn ghost" href="#/ord/usage?cat=1" data-act="oh-note-x">' + I('analysis', 'sm') + 'View Usage &amp; Coverage</a><button class="btn primary" data-act="oh-note-x">OK</button></div></div>';
+    document.body.appendChild(n);
+  }
   function closeDrawer() { var h = document.getElementById('drawerHost'); if (h) h.remove(); }
   function saveDrawer() {
     var h = document.getElementById('drawerHost'), o = h._order;
@@ -357,6 +366,7 @@
       items: h._items.filter(function (it) { return it.qty > 0; }) });
     closeDrawer();
     toast(o.id ? 'Catering updated successfully.' : 'Catering sales created successfully.');
+    onHandNote();
     render();
   }
 
@@ -406,7 +416,7 @@
   // Zip Prep & Pull > Prep Sheet
   // ======================================================================
   // inclCat: "Include Catering" toggle - on: catering needs are added into each daypart's quantities; off: separate Catering Prep card. Default ON
-  var prep = { date: S.today(), view: 'day', catView: 'item', dp: null, inclCat: localStorage.getItem('pmix.inclCat2') !== '0', catOpen: true };
+  var prep = { tab: 'daily', date: S.today(), view: 'day', catView: 'item', dp: null, inclCat: localStorage.getItem('pmix.inclCat2') !== '0', catOpen: true };
 
   function dayLabel(iso) {
     var d = new Date(iso + 'T00:00');
@@ -448,15 +458,13 @@
     var sub = dv
       ? 'Catering that must be <b>ready by ' + esc(cur) + '</b> (' + dpRange(curDp) + ') on ' + fmtDate(cp.date)
       : 'Orders whose kitchen prep starts on ' + fmtDate(cp.date) + ', under the daypart each must be <b>ready by</b>';
-    var head = '<div class="cat-head" data-act="cat-collapse-head">' +
+    var head = '<div class="cat-head">' +
       '<span class="sec-ic blue">' + I('utensils') + '</span><div><div class="t">Catering Prep <span class="new-tag">NEW</span>' +
         (cp.orders.length ? ' <span class="cat-sum">' + money(cp.sales) + ' · ' + cp.orders.length + (cp.orders.length === 1 ? ' order' : ' orders') + '</span>' : '') + '</div>' +
       '<div class="muted">' + sub + ' · ready by = EST. END TIME saved on the catering order · prep from each menu item\'s recipe, nested prep included</div></div><span class="spacer"></span>' +
-      (cp.orders.length && prep.catOpen ? '<div class="pill-toggle sm no-print"><button class="' + (prep.catView === 'item' ? 'on' : '') + '" data-act="catview" data-v="item">By Prep Item</button>' +
+      (cp.orders.length ? '<div class="pill-toggle sm no-print"><button class="' + (prep.catView === 'item' ? 'on' : '') + '" data-act="catview" data-v="item">By Prep Item</button>' +
         '<button class="' + (prep.catView === 'order' ? 'on' : '') + '" data-act="catview" data-v="order">By Order</button></div>' : '') +
-      '<button class="icon-btn cat-col no-print" data-act="cat-collapse" title="' + (prep.catOpen ? 'Collapse' : 'Expand') + '">' + I(prep.catOpen ? 'chevDown' : 'chevRight') + '</button>' +
       '</div>';
-    if (!prep.catOpen) return '<div class="cat-card collapsed">' + head + '</div>';
     // which dayparts have catering on this date
     var strip = cp.allOrders.length ? '<div class="dp-strip no-print"><span class="muted">Ready by:</span>' + cp.byDp.map(function (d) {
       var on = dv && d.name === cur;
@@ -557,7 +565,8 @@
     var sheet = S.prepSheet(prep.date);
     var cp = S.cateringPrep(prep.date, dv ? cur : null);
     var cpAll = dv ? S.cateringPrep(prep.date) : cp;
-    var inc = prep.inclCat;
+    var isCat = prep.tab === 'catering';
+    var inc = !isCat && prep.inclCat;
 
     // one row per prep item, one cell group per daypart (as the live sheet: "-" where a prep is not in that daypart)
     var byPrep = {};
@@ -629,10 +638,14 @@
     }
     function catOf(d) { var x = cpAll.byDp.find(function (b) { return b.name === d.name; }); return x && x.count ? '<div class="kpi-cat">+ ' + money(x.sales) + ' catering · ' + x.count + (x.count === 1 ? ' order' : ' orders') + '</div>' : ''; }
 
-    return '<section class="card"><div class="toolbar no-print">' +
+    var nCat = S.cateringPrep(prep.date).allOrders.length;
+    var tabs = '<div class="dt-tabs prep-tabs no-print">' +
+      '<button class="dt-tab' + (!isCat ? ' on' : '') + '" data-act="prep-tab" data-v="daily">' + I('sheet', 'sm') + 'Daily Prep</button>' +
+      '<button class="dt-tab' + (isCat ? ' on' : '') + '" data-act="prep-tab" data-v="catering">' + I('utensils', 'sm') + 'Catering Prep' + (nCat ? ' <span class="tab-n">' + nCat + '</span>' : '') + ' <span class="new-tag">NEW</span></button></div>';
+    return '<section class="card">' + tabs + '<div class="toolbar no-print">' +
         '<div class="date-nav"><button data-act="day" data-d="-1">' + I('chevLeft', 'sm') + '</button>' +
           '<input type="date" id="prepDate" value="' + prep.date + '"><button data-act="day" data-d="1">' + I('chevRight', 'sm') + '</button></div>' +
-        '<span class="spacer"></span>' + catSw + dpPick +
+        '<span class="spacer"></span>' + (isCat ? '' : catSw) + dpPick +
         '<div class="pill-toggle"><button class="' + (!dv ? 'on' : '') + '" data-act="view" data-v="day">Day View</button>' +
           '<button class="' + (dv ? 'on' : '') + '" data-act="view" data-v="daypart">Daypart View</button></div>' +
         '<button class="btn success" data-act="recal">Recal Sheet</button>' +
@@ -645,11 +658,12 @@
               ' <span class="dp-r">' + dpRange(d) + '</span>' + (dv && d.name === now ? ' · current daypart' : '') + '</div>' + catOf(d) + '</div></div></td>';
           }).join('') +
         '</tr></table>' +
-        (inc ? incSummary : cateringCard(cp, dv, cur)) +
-        '<div class="sheet-title">' + I('sheet', 'sm') + (inc ? 'Prep' : 'Daily Prep') + ' <span class="muted">· from the sales forecast' + (inc ? ' + catering' : '') + (dv ? ' · ' + esc(cur) + ' only' : ' · by daypart') + '</span></div>' +
-        '<table class="table prep dpt">' + colg + '<thead>' + head + '</thead>' +
-        '<tbody>' + (body || '<tr><td colspan="' + cols + '" class="empty">No prep items for this date.</td></tr>') + '</tbody></table>' +
-        missingNote +
+        (isCat ? cateringCard(cp, dv, cur) :
+          (inc ? incSummary : '') +
+          '<div class="sheet-title">' + I('sheet', 'sm') + 'Daily Prep <span class="muted">· from the sales forecast' + (inc ? ' + catering' : '') + (dv ? ' · ' + esc(cur) + ' only' : ' · by daypart') + '</span></div>' +
+          '<table class="table prep dpt">' + colg + '<thead>' + head + '</thead>' +
+          '<tbody>' + (body || '<tr><td colspan="' + cols + '" class="empty">No prep items for this date.</td></tr>') + '</tbody></table>' +
+          missingNote) +
       '</div><div style="height:14px"></div></section>';
   }
 
@@ -801,8 +815,8 @@
       case 'dash-cmp': if (el.dataset.k === 'wtd') { toast('WTD is not in the prototype.'); break; } dash.cmp = el.dataset.k; render(); break;
       case 'acc': var key = el.dataset.k === 'h' ? 'openH' : 'openC'; dash[key] = el.parentNode.classList.contains('open') ? '__none' : el.dataset.dp; render(); break;
       case 'incl-cat': prep.inclCat = !prep.inclCat; localStorage.setItem('pmix.inclCat2', prep.inclCat ? '1' : '0'); render(); break;
-      case 'cat-collapse': e.stopPropagation(); prep.catOpen = !prep.catOpen; render(); break;
-      case 'cat-collapse-head': if (!e.target.closest('button,a,input')) { prep.catOpen = !prep.catOpen; render(); } break;
+      case 'prep-tab': prep.tab = el.dataset.v; render(); break;
+      case 'oh-note-x': var ohn = document.getElementById('ohNote'); if (ohn) ohn.remove(); break;
       case 'mi-del': drawerItems().splice(+el.dataset.i, 1); renderItems(); break;
       case 'mi-step':
         var it = drawerItems()[+el.dataset.i];
@@ -886,7 +900,7 @@
   //   &mi=lasagna      also types "lasagna" into the menu item search
   var qs = new URLSearchParams(location.search);
   // ?day=2 opens the Prep Sheet two days ahead; &cat=order shows the By Order view
-  if (qs.get('day') && currentRoute() === 'prep/sheet') { prep.date = S.addDays(S.today(), +qs.get('day') || 0); if (qs.get('cat')) prep.catView = qs.get('cat'); if (qs.get('view')) prep.view = qs.get('view'); if (qs.get('incl')) prep.inclCat = qs.get('incl') === '1'; if (qs.get('dp')) prep.dp = qs.get('dp'); render(); }
+  if (qs.get('day') && currentRoute() === 'prep/sheet') { prep.date = S.addDays(S.today(), +qs.get('day') || 0); if (qs.get('cat')) { prep.catView = qs.get('cat'); prep.tab = 'catering'; } if (qs.get('tab')) prep.tab = qs.get('tab'); if (qs.get('view')) prep.view = qs.get('view'); if (qs.get('incl')) prep.inclCat = qs.get('incl') === '1'; if (qs.get('dp')) prep.dp = qs.get('dp'); render(); }
   if (qs.get('day') && currentRoute() === 'prep/dashboard') { dash.date = S.addDays(S.today(), +qs.get('day') || 0); render(); }
   if (qs.get('open') && currentRoute() === 'forecast/catering') {
     var oid = qs.get('open');

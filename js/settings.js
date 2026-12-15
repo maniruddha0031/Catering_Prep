@@ -364,7 +364,7 @@ window.PmixSettings = function (ctx) {
       orders += '<div class="pv-orders"><b>Upcoming catering with this item:</b> ' + (up.length ? up.map(function (o) {
         var d = S.prepDateOf(o), off = Math.round((new Date(d + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
         var it = o.items.find(function (x) { return String(x.posId) === String(e.id); });
-        return '<a class="ord-chip" href="?day=' + off + '#/prep/sheet" title="Open the Prep Sheet on the prep day">' + esc(o.name) + ' · ' + it.qty + ' × · prep ' + d.slice(5).replace('-', '/') + ' ›</a>';
+        return '<a class="ord-chip" href="?day=' + off + '&tab=catering#/prep/sheet" title="Open the Prep Sheet on the prep day">' + esc(o.name) + ' · ' + it.qty + ' × · prep ' + d.slice(5).replace('-', '/') + ' ›</a>';
       }).join('') : '<span class="muted">none</span>') + '</div>';
     }
     return '<div class="rc-preview"><div class="pv-head">' + I('chef', 'sm') + '<b>Catering Prep from this recipe</b><span class="muted">' + per + ' · nested prep included · ' + (ed && ed.dirty ? 'showing unsaved edits' : 'saved recipe') + '</span></div>' + list + orders + '</div>';

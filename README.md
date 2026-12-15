@@ -61,8 +61,10 @@ Catering orders in the demo are invented (example.com contacts); no real custome
   - **Prep item › General › Batch & Recipe Unit**: Enable Recipe Unit, Recipe Unit, and No. of Recipe Units in a Batch, giving batch size = `prepBatchQnt()`. This drives how nested prep is scaled.
   - **Ingredient Usage**: ingredients for 1 item through every prep level, with cost. This is the same explosion `RecipeExplodeService` uses for `EOCustFinalRecipe`.
   - Real data: batch sizes are not exported yet (query 04 now selects them), so they are 1. When a nested prep's parent has batch size 1, the recipe preview warns and links to that prep's General tab.
-- [x] **Include Catering** toggle on the Prep Sheet (seniors' suggestion)
-  - **Off**: catering is shown in its own **Catering Prep** section, which can be collapsed or expanded by clicking its header or the chevron.
+- [x] **Prep Sheet tabs: Daily Prep / Catering Prep** (senior's suggestion). `&tab=catering` opens the Catering Prep tab; `&cat=order` also opens it.
+  - **Catering Prep tab**: the catering setup on its own tab. Same dayparts and the same Day View / Daypart View; catering needs sit under the daypart each order must be ready by. By Prep Item / By Order. No Include Catering flag here. The tab shows the number of catering orders on the date.
+- [x] **Include Catering** flag, on the Daily Prep tab only
+  - **Off**: plain Daily Prep, exactly as production today, with no catering on this tab.
   - **On** (default): there is no separate section. Each catering need is added into the Needs of the daypart it must be ready by, on the same prep row, so Prep Qty = forecast need + catering − on hand. Cells that include catering are tinted and show "incl. X catering", with a tooltip giving the order breakdown. Rows are marked with a fork/knife icon. A prep that appears only through catering gets its own row. A summary line lists the included orders, and also any menu items that have no recipe.
   - The choice is remembered (`localStorage`). The daypart KPI cards show "+ $X catering · N orders" in both modes.
   - The "Catering prep · next 7 days" strip was removed.
@@ -84,7 +86,7 @@ Catering orders in the demo are invented (example.com contacts); no real custome
   - **Prep Sheet**
     - A third KPI card shows the day's catering sales and order count.
     - A "Catering prep · next 7 days" strip lists upcoming catering days; click a day to open it.
-    - A **Catering Prep** card shows catering prep separately from the forecast prep, which is now headed "Daily Prep":
+    - The **Catering Prep** tab shows catering prep separately from the forecast prep (Daily Prep tab):
       - *By Prep Item*: needs, on hand, prep qty, and which orders each prep is for.
       - *By Order*: each order's event time, prep window, and menu item → prep lines with the math (trays × per tray).
   - **Add / Edit Catering has a separate Date and Time Needed By.** **EST. START TIME and EST. END TIME are auto-filled** from Forecast Settings: END = needed-by time − completion offset, START = END − preparation time (needed by 5:00 PM, offset 1 h, prep 4 h → 12:00 – 4:00 PM). They refill when the date or time changes, and the manager can change them (one order may need 2 h, another 6 h). Saving checks: date, time and both EST times are required, END after START, END not after the needed-by time. The Catering Sales list has a **Kitchen Prep** column.
@@ -135,6 +137,15 @@ Open from the app menu: **Zip Ordering** (`#/ord/ordering`) and **Zip Ordering s
   - Site Suppliers (delivery calendar, supplier items with Catering Primary)
   - Catering Ordering
   - Cloud Connection
+- **Usage & Coverage** (`#/ord/usage`, NEW). One row per ingredient (its catering-primary supplier item): on hand, in transit, next delivery and its order-by cut-off.
+  - **Until next delivery**: daily use (UPT × forecast $), catering use (catering orders by prep date), left at delivery.
+  - **Next delivery window** (delivery → the following delivery): daily use and catering use.
+  - **Suggested cases** (regular + catering), and a status: Runs out (before the next delivery) / Order N cases / Covered.
+  - **Show Catering** flag. Off: daily use only, as today. On: catering columns, plus a **Catering items only** filter.
+  - Click a row to see the working and a day-by-day on-hand projection. The suggested order arrives on the delivery day.
+  - Algorithm: order = daily (tomorrow → following delivery) + catering (prep tomorrow → before the following delivery) − (on hand + in transit). Catering before the next delivery also uses up on hand. Regular cases = the same without catering; catering cases = total − regular. If on hand runs out before the next delivery, an order cannot fix it, so the row shows a warning instead.
+  - `?cat=1` opens the screen with Catering items only.
+- **Add Catering on-hand reminder**: after a catering order is saved, a generic popup asks the manager to check the On Hand of the items it uses, with a link to Usage & Coverage.
 - Zip Inventory › Ingredients › an ingredient: General, Supplier Item, Unit Of Measurement, Site Storage Location, Used In Recipes. "Suggest order based on" (None / Actual Usage (Per $1000) / PAR Level) drives the regular Suggested Qty. Catering is still suggested with None or PAR.
 
 ## Data
