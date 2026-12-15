@@ -818,3 +818,11 @@ table.why tr.b td { font-weight: 700; border-bottom: 0; }
 .ord-bar .search.sm { width: 170px; }
 .ord-bar { gap: 8px; }
 .ord-info .icon { vertical-align: -3px; margin-right: 4px; }
+.late-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #9a5b00; font-size: 11.5px; }
+.late-line .icon { stroke: #c27a00; flex: none; }
+.cat-banner .late-line { margin-top: 0; }
+.inc-sum .late-line { flex-basis: 100%; margin-top: 2px; }
+.inc-sum { flex-wrap: wrap; }
+.cat-banner { flex-wrap: wrap; }
+.cat-banner > span:first-of-type { flex: 1 1 auto; }
+.cat-banner .late-line { flex-basis: 100%; margin-top: 4px; }

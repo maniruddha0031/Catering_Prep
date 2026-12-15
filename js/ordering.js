@@ -77,17 +77,16 @@ window.PmixOrdering = function (ctx, UI) {
     var dSel = dates.length ? '<label class="dlv">' + I('truck', 'sm') + '<span>Delivery</span><select class="select" id="ordDlv">' + dates.map(function (d) { return '<option value="' + d.date + '"' + (d.date === sg.delivery ? ' selected' : '') + '>' + dlong(d.date) + '</option>'; }).join('') + '</select></label>' : '<span class="warn-t">No delivery calendar - no suggestion</span>';
     var inclSw = v === 'combined' ? '<label class="incl-cat no-print" title="On: catering is added into Suggested Qty. Off: catering is shown in its own section."><span>Include Catering</span><button type="button" class="inc-sw' + (ui.inclCat ? ' on' : '') + '" data-act="ord-incl"><span class="lbl">' + (ui.inclCat ? 'ON' : 'OFF') + '</span></button></label>' : '';
     var right = inclSw + '<button class="btn primary" data-act="ord-last">' + I('plus', 'sm') + 'Last Order</button><button class="btn primary" data-act="ord-addall">' + I('cart', 'sm') + 'Add All</button><button class="btn ghost" data-act="na">' + I('gear', 'sm') + '</button>';
-    var info = sg.delivery ? '<div class="ord-info">' + I('clock', 'sm') + 'Order by <b>' + (cur ? dl(cur.cutDate) + ' ' + tm(cur.cutMin) : '-') + '</b> · arrives <b>' + dlong(sg.delivery) + '</b> · Suggested Qty covers until next delivery <b>' + fd(sg.horizon) + '</b> (forecast ' + money(sg.fct) + ')' +
-      (O.catCfg().enabled ? ' · catering prepped <b>' + dl(sg.delivery) + ' – ' + dl(S.addDays(sg.horizon, -1)) + '</b>: ' + (sg.windowOrders.length ? sg.windowOrders.length + ' order' + (sg.windowOrders.length > 1 ? 's' : '') : 'none') : '') + '</div>' : '';
     var banner = '';
     if (O.catCfg().enabled && v === 'first' && sg.windowOrders.length) {
-      banner = '<div class="cat-banner">' + I('utensils', 'sm') + '<span><b>' + sg.windowOrders.length + ' catering order' + (sg.windowOrders.length > 1 ? 's' : '') + '</b> prepped in this delivery window need ingredients from ' + esc(sup.name) + '. Catering is ordered from <a class="lnk" href="#/ord/catering">Catering Orders</a> (not added to Suggested Qty here).</span></div>';
+      banner = '<div class="cat-banner">' + I('utensils', 'sm') + '<span><b>' + sg.windowOrders.length + ' catering order' + (sg.windowOrders.length > 1 ? 's' : '') + '</b> prepped in this delivery window need ingredients from ' + esc(sup.name) + '. Catering is ordered from <a class="lnk" href="#/ord/catering">Catering Orders</a> (not added to Suggested Qty here).</span>' + lateWarn(sg) + '</div>';
+    } else if (O.catCfg().enabled && v === 'first' && sg.late.length) {
+      banner = '<div class="cat-banner">' + lateWarn(sg) + '</div>';
     }
-    var lateBox = lateWarn(sg);
     var catSec = (O.catCfg().enabled && (v === 'separate' || (v === 'combined' && !ui.inclCat))) ? catSection(sg, catRows) : '';
     if (incl && (sg.orders.length || sg.late.length)) {
       catSec = '<div class="inc-sum">' + I('utensils', 'sm') + '<span><b>Catering included</b> in Suggested Qty:</span>' + sg.orders.map(function (o) { return '<span class="ord-chip">' + esc(o.name) + ' · prep ' + dl(o.prepDate) + '</span>'; }).join('') +
-        '<span class="muted">' + catRows.length + ' item' + (catRows.length === 1 ? '' : 's') + ' affected - hover a highlighted Suggested Qty</span></div>';
+        '<span class="muted">' + catRows.length + ' item' + (catRows.length === 1 ? '' : 's') + ' affected - hover a highlighted Suggested Qty</span>' + lateWarn(sg) + '</div>';
     }
     var body = rows.map(function (r) {
       var inCart = cart.find(function (c) { return c.sku === r.sku && c.kind !== 'cat'; });
@@ -107,14 +106,14 @@ window.PmixOrdering = function (ctx, UI) {
     }).join('');
     return topTabs('') +
       '<div class="ord-bar">' + supSel + dSel + '<div class="search sm"><span>' + I('search', 'sm') + '</span><input class="input" id="ordQ" placeholder="Search item" value="' + esc(ui.q) + '"></div><span class="spacer"></span>' + right + '</div>' +
-      info + banner + lateBox + catSec +
+      banner + catSec +
       '<div class="ord-tbl-wrap"><table class="table ord-tbl"><thead><tr><th class="left">Category</th><th class="left">Description</th><th class="right">Price</th><th>On Hand</th><th>UPT</th><th>Avg. Order</th>' +
-      '<th data-tip="' + esc('<div class="tip-t">Suggested Qty</div>Based on horizon date <b>' + fd(sg.horizon) + '</b>' + (incl ? '<div class="tip-tot">Includes catering prepped ' + fd(sg.delivery) + ' – ' + fd(S.addDays(sg.horizon || sg.delivery, -1)) + '</div>' : '')) + '">Suggested Qty ' + I('analysis', 'xs') + (incl ? '<div class="th-sub">incl. catering</div>' : '') + '</th><th>Quantity</th><th>Add to Cart</th></tr></thead><tbody>' +
+      '<th data-tip="' + esc('<div class="tip-t">Suggested Qty</div>Based on horizon date <b>' + fd(sg.horizon) + '</b> (next delivery)<br>Order by <b>' + (cur ? dl(cur.cutDate) + ' ' + tm(cur.cutMin) : '-') + '</b> · forecast ' + money(sg.fct) + (incl ? '<div class="tip-tot">Includes catering prepped ' + fd(sg.delivery) + ' – ' + fd(S.addDays(sg.horizon || sg.delivery, -1)) + '</div>' : '')) + '">Suggested Qty ' + I('analysis', 'xs') + (incl ? '<div class="th-sub">incl. catering</div>' : '') + '</th><th>Quantity</th><th>Add to Cart</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="9" class="empty">No items.</td></tr>') + '</tbody></table></div>';
   }
   function lateWarn(sg) {
     if (!O.catCfg().enabled || !O.catCfg().warnLate || !sg.late.length) return '';
-    return '<div class="cat-note warn ord-late">' + I('clock', 'sm') + '<span><b>Arrives too late for ' + sg.late.length + ' catering order' + (sg.late.length > 1 ? 's' : '') + ':</b> ' + sg.late.map(function (o) { return esc(o.name) + ' (prep ' + dl(o.prepDate) + ')'; }).join(', ') +
+    return '<div class="late-line">' + I('clock', 'sm') + '<span><b>Arrives too late for ' + sg.late.length + ' catering order' + (sg.late.length > 1 ? 's' : '') + ':</b> ' + sg.late.map(function (o) { return esc(o.name) + ' (prep ' + dl(o.prepDate) + ')'; }).join(', ') +
       ' is prepped before this delivery. Use on hand, or order it from another supplier item' + (ver() === 'first' ? ' on <a class="lnk" href="#/ord/catering">Catering Orders</a>' : '') + '.</span></div>';
   }
   // V1 (and V2 with the toggle OFF): catering in its own collapsible section
@@ -137,7 +136,7 @@ window.PmixOrdering = function (ctx, UI) {
         '<td>' + (inCart ? '<span class="st-chip cart">' + I('check', 'xs') + inCart.qty + ' in cart</span>' : r.catCases ? '<button class="btn primary sm" data-act="ord-cat-add" data-sku="' + esc(r.sku) + '">' + I('plus', 'sm') + 'Add ' + r.catCases + '</button>' : '<span class="muted">Covered</span>') + '</td></tr>';
     }).join('');
     return '<div class="cat-card ord-cat">' + head + '<table class="table cat-tbl"><thead><tr><th class="left">Supplier Item</th><th class="left">Ingredient</th><th>Catering Need</th><th>Cases (need)</th><th>Regular Sugg.</th><th>Cases to add</th><th class="left">For Orders</th><th></th></tr></thead><tbody>' + body + '</tbody></table>' +
-      '<div class="cat-foot">Cases to add = (regular usage + catering) − on hand − in transit, minus the regular Suggested Qty. Hover a need to see which orders and menu items it is for.</div></div>';
+      '<div class="cat-foot">Cases to add = (regular usage + catering) − on hand − in transit, minus the regular Suggested Qty. Hover a need to see which orders and menu items it is for.' + lateWarn(sg) + '</div></div>';
   }
   function guideTable() {
     var gs = O.guides(), g = gs.find(function (x) { return x.id === ui.guide; }) || gs[0];
