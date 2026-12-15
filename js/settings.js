@@ -268,10 +268,10 @@ window.PmixSettings = function (ctx) {
     var all = S.ingredients.filter(function (g) { return matchQ(st, g.name, g.id); });
     var rows = pageOf(st, all).map(function (g) {
       var used = S.usedIn('INGREDIENT', g.id);
-      return '<tr><td class="left">' + esc(g.id) + '</td><td class="left">' + esc(g.name) + '</td><td>' + esc(g.unit || '-') + '</td>' +
+      return '<tr><td class="left">' + esc(g.id) + '</td><td class="left"><a class="lnk" href="#/inv/ingredient?id=' + enc(g.id) + '">' + esc(g.name) + '</a></td><td>' + esc(g.unit || '-') + '</td>' +
         '<td class="right">' + cost4(g.cost) + '</td><td class="left">' + (used.length ? used.slice(0, 3).map(function (u) { return '<a class="ord-chip" href="#/inv/prep-item?id=' + enc(u.id) + '&tab=recipe">' + esc(u.name) + '</a>'; }).join('') + (used.length > 3 ? ' <span class="muted">+' + (used.length - 3) + '</span>' : '') : '<span class="muted">—</span>') + '</td></tr>';
     });
-    return listCard({ key: 'ingr', title: I('leaf') + ' Ingredients', desc: 'Ingredients that are used to make prep & menu items. (Read-only in the prototype.)',
+    return listCard({ key: 'ingr', title: I('leaf') + ' Ingredients', desc: 'Add or Update Ingredient that are used to make prep & menu items. Open one to set Suggest order based on (None / Actual Usage / PAR Level) and its supplier items.',
       head: [['ID', 'left'], ['Name', 'left'], ['Unit'], ['Cost / Unit', 'right'], ['Used In Recipes', 'left', false]], rows: rows, total: all.length });
   }
 

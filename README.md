@@ -113,15 +113,28 @@ Open from the app menu: **Zip Ordering** (`#/ord/ordering`) and **Zip Ordering s
 
 **Screens**
 - Dashboard.
-- Ordering: Suppliers and Order Guides tabs, cart, checkout, and a "How this was calculated" view.
+- Ordering: Suppliers and Order Guides tabs, cart, and a "How this was calculated" view.
+- Confirm Order, with the confirmation and success popups. Catering orders in the cart are added to the order note.
 - Catering Orders and the catering order plan.
-- Historical Orders, with order detail and audit trail.
+- Historical Orders (Acknowledged / Completed / Cancelled with a reason, integration status), with order detail and audit trail.
 - Invoices, with View By Items / Category and Receive.
-- Order Guides and the Supplier Item Price List.
-- Reports: Catering Ingredient Usage and Suggested order analysis.
-- Settings: Suppliers (Info / Catalog / Misc / Sites), Site Suppliers (delivery calendar, supplier items with Catering Primary) and Catering Ordering.
-
-Credit Memo, Alert Setup and User Management are placeholders.
+- Credit Memo: list, Add Credit popup, and the memo with items, Save, Finalize and Audit Trail.
+- Order Guides: list (copy, delete) and the editor with the Order Guide Summary.
+- Alert Setup: Low Inventory Alert. It also shows on-hand and the next 7 days of catering. The alerts show on the Dashboard.
+- Supplier Item Price List.
+- Reports:
+  - Price Trend (by item or category, 4/8/12 weeks)
+  - Ingredient Usage, with catering trays and the prep that goes into them tagged
+  - Catering Ingredient Usage
+  - Suggested Order Analysis
+  - LTO Item Status (placeholder)
+- User Management: Users, Deactivated Users, Audit Trail, and the user popup.
+- Settings:
+  - Suppliers (Info / Catalog / Misc / Sites)
+  - Site Suppliers (delivery calendar, supplier items with Catering Primary)
+  - Catering Ordering
+  - Cloud Connection
+- Zip Inventory › Ingredients › an ingredient: General, Supplier Item, Unit Of Measurement, Site Storage Location, Used In Recipes. "Suggest order based on" (None / Actual Usage (Per $1000) / PAR Level) drives the regular Suggested Qty. Catering is still suggested with None or PAR.
 
 ## Data
 

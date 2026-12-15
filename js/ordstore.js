@@ -76,7 +76,7 @@ window.OrdStore = (function (S) {
     return seed();
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(st)); }
-  function reset() { localStorage.removeItem(KEY); st = seed(); }
+  function reset() { localStorage.removeItem(KEY); st = seed(); ensureExtra(); }
 
   // ---------- forecast $ by day (Zip Forecasting, via the prep sheet export) ----------
   var fctKnown = [];
@@ -222,7 +222,10 @@ window.OrdStore = (function (S) {
       if (c) c.orders.forEach(function (o) { orderIds[o.id] = true; });
       if (lt) lt.orders.forEach(function (o) { lateIds[o.id] = true; });
       var regBase, regCases, allCases;
-      if (s.orderType === 'PAR') {
+      if (s.orderType === 'NONE') {          // "Suggest order based on: None" - no regular suggestion, catering still counts
+        regCases = 0; regBase = 0;
+        allCases = cq ? Math.ceil(r2(cq / v.baseUnitsPerCase)) : 0;
+      } else if (s.orderType === 'PAR') {
         regCases = oh + tr - usage > s.minPar ? 0 : +s.reorder || 0;
         allCases = regCases + (cq ? Math.ceil(cq / v.baseUnitsPerCase) : 0);
         regBase = regCases * v.baseUnitsPerCase;
@@ -285,8 +288,8 @@ window.OrdStore = (function (S) {
   function cart() { return st.cart; }
   function cartAdd(line) {
     var ex = st.cart.find(function (c) { return c.sku === line.sku && c.kind === line.kind; });
-    if (ex) { ex.qty = line.replace ? line.qty : ex.qty + line.qty; ex.catQty = (line.replace ? 0 : ex.catQty || 0) + (line.catQty || 0); ex.orders = uniq((ex.orders || []).concat(line.orders || [])); }
-    else st.cart.push({ sku: line.sku, supplierId: vitBySku[line.sku].supplierId, qty: line.qty, kind: line.kind || 'reg', catQty: line.catQty || 0, orders: line.orders || [] });
+    if (ex) { ex.qty = line.replace ? line.qty : ex.qty + line.qty; ex.catQty = (line.replace ? 0 : ex.catQty || 0) + (line.catQty || 0); ex.orders = uniq((ex.orders || []).concat(line.orders || [])); if (line.sugg != null) ex.sugg = line.sugg; }
+    else st.cart.push({ sku: line.sku, supplierId: vitBySku[line.sku].supplierId, qty: line.qty, kind: line.kind || 'reg', catQty: line.catQty || 0, orders: line.orders || [], sugg: line.sugg == null ? null : line.sugg });
     if (line.delivery) st.deliv[vitBySku[line.sku].supplierId] = line.delivery;
     st.cart = st.cart.filter(function (c) { return c.qty > 0; });
     save();
@@ -317,7 +320,7 @@ window.OrdStore = (function (S) {
     o.audit.push({ at: new Date().toISOString(), by: 'You', what: 'Invoice received' });
     save();
   }
-  function cancel(po) { var o = st.orders.find(function (x) { return x.po === po; }); if (o) { o.status = 'Cancelled'; o.inv = '-'; o.audit.push({ at: new Date().toISOString(), by: 'You', what: 'Cancelled' }); save(); } }
+  function cancel(po, reason) { var o = st.orders.find(function (x) { return x.po === po; }); if (o) { o.status = 'Cancelled'; o.inv = '-'; o.cancelReason = reason || ''; o.audit.push({ at: new Date().toISOString(), by: 'You', what: 'Cancelled' }); save(); } }
 
   // ---------- seed ----------
   function seed() {
@@ -355,7 +358,67 @@ window.OrdStore = (function (S) {
   function saveSupplier(id, patch) { st.sup = st.sup || {}; st.sup[id] = Object.assign(st.sup[id] || {}, patch); save(); }
   function saveCal(id, cal) { st.cal[id] = cal; save(); }
 
+
+  // ---------- order guides (edit) ----------
+  function saveGuide(g) {
+    var i = st.guides.findIndex(function (x) { return x.id === g.id; });
+    if (!g.id) { st.gseq = (st.gseq || 10) + 1; g.id = 'g' + st.gseq; }
+    if (i >= 0) st.guides[i] = g; else st.guides.push(g);
+    save(); return g;
+  }
+  function deleteGuide(id) { st.guides = st.guides.filter(function (x) { return x.id !== id; }); save(); }
+  function copyGuide(id) { var g = st.guides.find(function (x) { return x.id === id; }); if (!g) return null; return saveGuide({ name: g.name + ' (copy)', items: g.items.map(function (it) { return Object.assign({}, it); }) }); }
+
+  // ---------- price history (deterministic, for the Price Trend report) ----------
+  function priceOn(sku, iso) {
+    var v = vitBySku[sku]; if (!v) return 0;
+    var wk = Math.floor((new Date(S.today() + 'T00:00') - new Date(iso + 'T00:00')) / (7 * 864e5));
+    if (wk <= 0) return vitCfg(v).price;
+    return r2(vitCfg(v).price * (1 + (h01(sku + 'p' + wk) - 0.55) * 0.08));
+  }
+
+  // ---------- credit memos, low inventory alerts, users ----------
+  function ensureExtra() {
+    var ch = false;
+    if (!st.credits) {
+      var fin = st.orders.filter(function (o) { return o.inv === 'Finalized'; });
+      st.creditSeq = 5900;
+      st.credits = fin.length ? [{ id: 'cm1', no: 'AG-' + (++st.creditSeq), supplierId: fin[0].supplierId, po: fin[0].po, invoice: fin[0].po.replace(/^0+/, ''), auth: '', created: S.addDays(S.today(), -1), status: 'Created', type: 'Manual', note: 'Short delivered', lines: [{ sku: fin[0].lines[0].sku, qty: 1, price: fin[0].lines[0].price }], audit: [{ at: S.addDays(S.today(), -1) + 'T10:12', by: 'Store Manager', what: 'Created' }] }] : [];
+      ch = true;
+    }
+    if (!st.alerts) { st.alerts = []; ch = true; }
+    if (!st.users) {
+      st.users = [
+        { id: 'u1', first: 'Jordan', last: 'Reyes', email: 'jordan.reyes@example.com', phone: '', active: true, home: true },
+        { id: 'u2', first: 'Priya', last: 'Nair', email: 'priya.nair@example.com', phone: '', active: true },
+        { id: 'u3', first: 'Sam', last: 'Okafor', email: 'sam.okafor@example.com', phone: '', active: false }
+      ];
+      var d0 = S.addDays(S.today(), -12) + 'T11:35';
+      st.uaudit = [
+        { at: d0, user: 'u1', by: 'Admin User', what: 'User Created.', prev: '-', next: 'Jordan' },
+        { at: d0, user: 'u1', by: 'Admin User', what: 'Employee Type Updated.', prev: '-', next: 'Manager' },
+        { at: d0, user: 'u1', by: 'Admin User', what: 'Site Created.', prev: '-', next: S.siteName },
+        { at: S.addDays(S.today(), -5) + 'T09:10', user: 'u2', by: 'Jordan Reyes', what: 'User Created.', prev: '-', next: 'Priya' },
+        { at: S.addDays(S.today(), -3) + 'T16:40', user: 'u3', by: 'Jordan Reyes', what: 'User Deactivated.', prev: 'Active', next: 'Inactive' }
+      ];
+      ch = true;
+    }
+    if (ch) save();
+  }
+  function addCredit(sid, date) {
+    st.creditSeq = (st.creditSeq || 5900) + 1;
+    var c = { id: 'cm' + st.creditSeq, no: 'AG-' + st.creditSeq, supplierId: sid, po: '', invoice: '', auth: '', created: date || S.today(), status: 'Created', type: 'Manual', note: '', lines: [], audit: [{ at: new Date().toISOString(), by: 'You', what: 'Created' }] };
+    st.credits.unshift(c); save(); return c;
+  }
+  function credit(id) { return st.credits.find(function (c) { return c.id === id; }); }
+  function saveCredit(id, patch) { var c = credit(id); if (c) { Object.assign(c, patch); c.audit.push({ at: new Date().toISOString(), by: 'You', what: patch.status === 'Finalized' ? 'Finalized' : 'Updated' }); save(); } return c; }
+  function deleteCredit(id) { st.credits = st.credits.filter(function (c) { return c.id !== id; }); save(); }
+  function creditTotal(c) { return r2(c.lines.reduce(function (t, l) { return t + l.price * l.qty; }, 0)); }
+  function saveAlerts(list) { st.alerts = list; save(); }
+  function saveUser(u) { var i = st.users.findIndex(function (x) { return x.id === u.id; }); if (i >= 0) st.users[i] = u; else { u.id = 'u' + (st.users.length + 1 + Math.floor(Math.random() * 1000)); st.users.push(u); } st.uaudit.push({ at: new Date().toISOString().slice(0, 16), user: u.id, by: 'You', what: i >= 0 ? 'User Updated.' : 'User Created.', prev: '-', next: u.first }); save(); return u; }
+
   if (!st.guides) st = seed();
+  ensureExtra();
   return {
     DOW: DOW, suppliers: function () { return SUPPLIERS.map(function (x) { return supplier(x.id); }); }, supplier: supplier, saveSupplier: saveSupplier,
     vits: function (sid) { return vits.filter(function (v) { return !sid || v.supplierId === sid; }).map(vitCfg); }, vit: function (sku) { return vitBySku[sku] ? vitCfg(vitBySku[sku]) : null; },
@@ -366,7 +429,10 @@ window.OrdStore = (function (S) {
     catCfg: catCfg, saveCatCfg: saveCatCfg,
     cart: cart, cartAdd: cartAdd, cartSet: cartSet, cartRemove: cartRemove, cartClear: cartClear,
     orders: function () { return st.orders; }, order: function (po) { return st.orders.find(function (o) { return o.po === po; }); }, checkout: checkout, receive: receive, cancel: cancel,
-    guides: function () { return st.guides; }, inTransit: inTransit,
+    guides: function () { return st.guides; }, guide: function (id) { return st.guides.find(function (g) { return g.id === id; }); }, saveGuide: saveGuide, deleteGuide: deleteGuide, copyGuide: copyGuide, inTransit: inTransit,
+    priceOn: priceOn, credits: function () { return st.credits; }, credit: credit, addCredit: addCredit, saveCredit: saveCredit, deleteCredit: deleteCredit, creditTotal: creditTotal,
+    alerts: function () { return st.alerts; }, saveAlerts: saveAlerts, users: function () { return st.users; }, saveUser: saveUser, uaudit: function () { return st.uaudit; },
+    catOf: catOf,
     reset: reset
   };
 })(window.Store);
