@@ -71,10 +71,11 @@ window.Store = (function () {
     var t = today();
     function at(dayOffset, hh, mm) { return addDays(t, dayOffset) + 'T' + pad(hh) + ':' + pad(mm); }
     return withItems([
-      { id: 'c1', when: at(1, 12, 0),  name: 'Lakeview Office Lunch',    email: 'events@lakeview.example.com', phone: '(312) 555-0141', amount: 640,  notes: 'Delivery to 4th floor reception.' },
-      { id: 'c2', when: at(2, 18, 0),  name: 'Riverside Wedding',        email: 'planner@riverside.example.com', phone: '(312) 555-0187', amount: 2150, notes: '' },
-      { id: 'c3', when: at(2, 11, 30), name: 'Lincoln School PTA',       email: 'pta@lincoln.example.com', phone: '', amount: 420, notes: 'Vegetarian options needed.' },
-      { id: 'c4', when: at(5, 20, 30),  name: 'Northside Birthday Party', email: '', phone: '(773) 555-0112', amount: 980, notes: '' }
+      // estStart / estEnd = the kitchen window the manager entered (Lincoln: manager shortened it to 2 h)
+      { id: 'c1', when: at(1, 12, 0),  estStart: at(1, 7, 0),  estEnd: at(1, 11, 0),  name: 'Lakeview Office Lunch',    email: 'events@lakeview.example.com', phone: '(312) 555-0141', amount: 640,  notes: 'Delivery to 4th floor reception.' },
+      { id: 'c2', when: at(2, 18, 0),  estStart: at(2, 13, 0), estEnd: at(2, 17, 0),  name: 'Riverside Wedding',        email: 'planner@riverside.example.com', phone: '(312) 555-0187', amount: 2150, notes: '' },
+      { id: 'c3', when: at(2, 11, 30), estStart: at(2, 8, 30), estEnd: at(2, 10, 30), name: 'Lincoln School PTA',       email: 'pta@lincoln.example.com', phone: '', amount: 420, notes: 'Vegetarian options needed.' },
+      { id: 'c4', when: at(5, 20, 30), estStart: at(5, 15, 30), estEnd: at(5, 19, 30), name: 'Northside Birthday Party', email: '', phone: '(773) 555-0112', amount: 980, notes: '' }
     ]);
   }
   function withItems(list) {
@@ -89,7 +90,12 @@ window.Store = (function () {
   function load() {
     try {
       var s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.orders) return s;
+      if (s && s.orders) {
+        // demo orders saved before EST. START / END were entered by the manager: take them from the seed
+        var seed = {}; seedOrders().forEach(function (x) { seed[x.id] = x; });
+        s.orders.forEach(function (o) { var x = seed[o.id]; if (!o.estStart && x && x.when === o.when) { o.estStart = x.estStart; o.estEnd = x.estEnd; } });
+        return s;
+      }
     } catch (e) { /* fall through */ }
     var cs = RAW.cateringSettings || {};
     return {
@@ -119,16 +125,29 @@ window.Store = (function () {
   }
   function deleteOrder(id) { state.orders = state.orders.filter(function (x) { return x.id !== id; }); save(); }
 
-  // Est. start / end of kitchen work for a catering order:
+  // SUGGESTED kitchen window from Forecast Settings (shown as a hint in the drawer, never pre-filled):
   //   end   = scheduled time - completion offset   (order must be ready this long before)
   //   start = end - preparation duration
-  function estWindow(whenIso) {
+  function suggestWindow(whenIso) {
     if (!whenIso) return null;
     var d = new Date(whenIso);
     if (isNaN(d)) return null;
     var end = new Date(d.getTime() - hhmmToMin(state.settings.completionOffset) * 60000);
     var start = new Date(end.getTime() - hhmmToMin(state.settings.prepTime) * 60000);
     return { start: start, end: end };
+  }
+  // The kitchen window USED for prep: the EST. START / EST. END the manager entered on the order.
+  // Orders saved before these fields existed fall back to the suggestion (entered: false).
+  function estWindow(o) {
+    if (!o) return null;
+    if (typeof o === 'string') return suggestWindow(o);
+    if (o.estStart && o.estEnd) {
+      var a = new Date(o.estStart), b = new Date(o.estEnd);
+      if (!isNaN(a) && !isNaN(b)) return { start: a, end: b, entered: true };
+    }
+    var w = suggestWindow(o.when);
+    if (w) w.entered = false;
+    return w;
   }
 
   // ---------- dayparts (Zip Prep & Pull > Daypart) ----------
@@ -155,7 +174,7 @@ window.Store = (function () {
   // (event - completion offset); in a gap, the last daypart that started before it (prep has to be done there);
   // before the first daypart, the first. EST. END on a later day than the prep day -> the last daypart.
   function readyDaypart(o) {
-    var w = estWindow(o.when);
+    var w = estWindow(o);
     if (!w) return { dp: dayparts[0], end: null };
     var crossed = isoDate(w.end) > isoDate(w.start), m = crossed ? 1439 : minOf(w.end);
     var dp = dayparts.find(function (d) { return m >= d.start && m <= d.end; }) ||
@@ -356,7 +375,7 @@ window.Store = (function () {
   }
 
   // The day the kitchen preps an order = the day its EST. START TIME falls on.
-  function prepDateOf(o) { var w = estWindow(o.when); return w ? isoDate(w.start) : o.when.slice(0, 10); }
+  function prepDateOf(o) { var w = estWindow(o); return w ? isoDate(w.start) : o.when.slice(0, 10); }
 
   // Catering prep for one prep date: rows per prep item with a per-order breakdown.
   // dpName = only orders that must be ready by that daypart (Daypart View); omit for the whole day.
@@ -423,7 +442,7 @@ window.Store = (function () {
     settings: function () { return state.settings; },
     saveSettings: function (s) { state.settings = s; save(); },
     menu: menu, menuItem: function (pos) { return menuByPos[String(pos)]; }, searchMenu: searchMenu, itemsTotal: itemsTotal, isCateringItem: isCateringItem,
-    orders: orders, upsertOrder: upsertOrder, deleteOrder: deleteOrder, estWindow: estWindow,
+    orders: orders, upsertOrder: upsertOrder, deleteOrder: deleteOrder, estWindow: estWindow, suggestWindow: suggestWindow,
     prepSheet: prepSheet, setOnHand: setOnHand, onHandOf: function (k) { return state.onHand[k] || 0; }, stationOrder: stationOrder,
     dayparts: dayparts, currentDaypart: currentDaypart, readyDaypart: readyDaypart, siteNowMin: siteNowMin,
     reset: reset
