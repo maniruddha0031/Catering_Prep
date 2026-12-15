@@ -891,3 +891,14 @@ td.neg { color: #c2185b; } td.pos { color: #18742d; }
 .ord-modal.warn .om-head > .icon { margin-right: 6px; }
 .chip-b { align-self: flex-start; }
 .pt-chart { max-width: 1400px; margin: 0 auto; }
+.exc-b { display: inline-flex; align-items: center; gap: 3px; margin-left: 10px; padding: 2px 9px; border-radius: 999px; background: #ef4444; color: #fff; font-weight: 700; font-size: 12px; cursor: default; vertical-align: middle; }
+.exc-b .icon { stroke: #fff; }
+.exc-b.cat { box-shadow: 0 0 0 2px #e9d5f5; }
+.tipbox:has(.exc-pop) { max-width: 520px; padding: 12px; }
+.exc-t { color: #ef4444; font-size: 19px; font-weight: 600; margin-bottom: 10px; }
+.exc-tbl { border-collapse: collapse; width: 480px; font-size: 12px; }
+.exc-tbl th { background: #f3f4f6; text-align: left; padding: 7px 8px; font-weight: 600; }
+.exc-tbl td { border: 1px solid #eceef2; padding: 7px 8px; vertical-align: top; }
+.exc-cat { margin-top: 4px; color: #8e2a9c; font-weight: 600; }
+.exc-note { margin-top: 8px; padding: 6px 8px; background: #faf5ff; color: #6b21a8; border-radius: 4px; }
+.exc-tbl td:first-child { white-space: nowrap; }

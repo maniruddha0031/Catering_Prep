@@ -458,6 +458,23 @@ window.PmixOrdering = function (ctx, UI) {
     if (u.type !== 'PREP' || (depth || 0) > 3) return false;
     return S.usedIn('PREP', u.id).some(function (p) { return catUse(p, (depth || 0) + 1); });
   }
+  // Order Exception(s): the supplier's per-line acknowledgement. "Schedule Date Pending" = delivery date not confirmed yet,
+  // which matters most for lines bought for a catering order.
+  function orderExceptions(o) {
+    if (o.status === 'Cancelled') return [];
+    return o.lines.map(function (l) {
+      var cats = (l.orders || []).map(function (id) { return S.orders().find(function (x) { return x.id === id; }); }).filter(Boolean);
+      return { sku: l.sku, name: l.name, msg: 'SP-Item Accepted - Schedule Date Pending', cats: (l.kind === 'cat' || l.catQty) ? cats : [] };
+    });
+  }
+  function excBadge(o) {
+    var ex = orderExceptions(o); if (!ex.length) return '';
+    var nCat = ex.filter(function (x) { return x.cats.length; }).length;
+    var tip = '<div class="exc-pop"><div class="exc-t">Order Exception(s)</div><table class="exc-tbl"><thead><tr><th>SKU No.</th><th>Item Name</th><th>Exception</th></tr></thead><tbody>' +
+      ex.map(function (x) { return '<tr><td>' + esc(x.sku) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.msg) + (x.cats.length ? '<div class="exc-cat">Catering: ' + x.cats.map(function (c) { return esc(c.name) + ' (prep ' + dl(S.prepDateOf(c)) + ')'; }).join(', ') + '</div>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' +
+      (nCat ? '<div class="exc-note">' + nCat + ' catering line' + (nCat > 1 ? 's' : '') + ' still waiting for a confirmed delivery date.</div>' : '') + '</div>';
+    return '<span class="exc-b' + (nCat ? ' cat' : '') + '" data-tip="' + esc(tip) + '">' + I('clock', 'xs') + ex.length + '</span>';
+  }
   function stDisp(o) { return o.status === 'Submitted' ? 'Acknowledged' : o.status === 'Received' ? 'Completed' : o.status; }
   function rangePill(from, to) { return '<span class="rng-pill">' + I('calendar', 'sm') + fd(from) + '-' + fd(to) + '</span>'; }
   function okModal(msg) {
@@ -491,7 +508,7 @@ window.PmixOrdering = function (ctx, UI) {
     var st = UI.ls('ohist'), all = O.orders().filter(function (o) { return UI.matchQ(st, supName(o.supplierId), o.po) && (st.f === 'all' || (st.f === 'cat' ? catOfOrder(o) : o.status === st.f)); });
     var rows = UI.pageOf(st, all).map(function (o) {
       var c = catOfOrder(o), cx = o.status === 'Cancelled';
-      return '<tr><td class="left"><span class="st-t ' + (cx ? 'cancelled' : o.status === 'Received' ? 'received' : 'ack') + '">' + stDisp(o) + '</span></td><td class="left">' + o.po + '</td><td class="left">' + esc(supName(o.supplierId)) + '</td><td>' + fd(o.orderedOn) + '</td><td>' + fd(o.delivery) + '</td>' +
+      return '<tr><td class="left nowrap"><span class="st-t ' + (cx ? 'cancelled' : o.status === 'Received' ? 'received' : 'ack') + '">' + stDisp(o) + '</span>' + excBadge(o) + '</td><td class="left">' + o.po + '</td><td class="left">' + esc(supName(o.supplierId)) + '</td><td>' + fd(o.orderedOn) + '</td><td>' + fd(o.delivery) + '</td>' +
         '<td class="right">' + money(o.total) + '</td><td>' + (cx ? '-' : '<span class="int-ok">Processed</span>') + '</td><td class="left">' + (cx ? esc(o.cancelReason || '-') : '-') + '</td><td>' + (c ? catChip(c) : '<span class="muted">-</span>') + '</td>' +
         '<td class="nowrap"><a class="icon-btn edit" href="#/ord/order?po=' + o.po + '">' + I('pencil', 'sm') + '</a>' + (o.status === 'Submitted' ? ' <button class="icon-btn del" data-act="ord-cancel" data-po="' + o.po + '">' + I('trash', 'sm') + '</button>' : '') + ' <button class="icon-btn" data-act="ord-audit" data-po="' + o.po + '">' + I('list', 'sm') + '</button></td></tr>';
     });
