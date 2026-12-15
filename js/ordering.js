@@ -22,7 +22,7 @@ window.PmixOrdering = function (ctx, UI) {
   var newTag = '<span class="new-tag">NEW</span>';
 
   // ---------- screen state ----------
-  var ui = { sid: '01', tab: 'suppliers', guide: 'g1', q: '', qty: {}, inclCat: localStorage.getItem('pmix.ordIncl') !== '0', catOpen: true, modal: null, invView: 'items', rep: 'next7' };
+  var ui = { catOff: {}, catDDOpen: false, qOpen: false, sid: '01', tab: 'suppliers', guide: 'g1', q: '', qty: {}, inclCat: localStorage.getItem('pmix.ordIncl') !== '0', catOpen: true, modal: null, invView: 'items', rep: 'next7' };
   function sel() { var p = P(); if (p.sid) ui.sid = p.sid; return ui.sid; }
 
   // ======================================================================
@@ -71,10 +71,13 @@ window.PmixOrdering = function (ctx, UI) {
     var sid = sel(), sup = O.supplier(sid), sg = O.suggest(sid), v = ver(), incl = v === 'combined' && ui.inclCat && O.catCfg().enabled;
     var dates = O.deliveryDates(sid, 6), cur = dates.find(function (d) { return d.date === sg.delivery; });
     var catRows = sg.rows.filter(function (r) { return r.cat; });
-    var rows = sg.rows.filter(function (r) { return r.v.active && r.v.orderActive && (!ui.q || (r.v.name + ' ' + r.sku).toLowerCase().indexOf(ui.q.toLowerCase()) >= 0); });
+    var allRows = sg.rows.filter(function (r) { return r.v.active && r.v.orderActive; });
+    var catList = []; allRows.forEach(function (r) { if (catList.indexOf(r.v.category) < 0) catList.push(r.v.category); }); catList.sort();
+    var rows = allRows.filter(function (r) { return !ui.catOff[r.v.category] && (!ui.q || (r.v.name + ' ' + r.sku).toLowerCase().indexOf(ui.q.toLowerCase()) >= 0); });
+    var nSel = catList.filter(function (c) { return !ui.catOff[c]; }).length;
+    var catDD = '<div class="cat-dd"><button class="cat-dd-btn" data-act="ord-catdd">' + nSel + ' Category selected<span>' + I('filter', 'xs') + '</span></button>' + (ui.catDDOpen ? '<div class="cat-dd-menu"><label><input type="checkbox" data-ocat="__all"' + (nSel === catList.length ? ' checked' : '') + '> Select All</label>' + catList.map(function (c) { return '<label><input type="checkbox" data-ocat="' + esc(c) + '"' + (ui.catOff[c] ? '' : ' checked') + '> ' + esc(c) + '</label>'; }).join('') + '</div>' : '') + '</div>';
     var cart = O.cart();
     var supSel = '<select class="select sup-sel" id="ordSup">' + O.suppliers().filter(function (s) { return O.vits(s.id).length; }).map(function (s) { return '<option value="' + s.id + '"' + (s.id === sid ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>';
-    var dSel = dates.length ? '<label class="dlv">' + I('truck', 'sm') + '<span>Delivery</span><select class="select" id="ordDlv">' + dates.map(function (d) { return '<option value="' + d.date + '"' + (d.date === sg.delivery ? ' selected' : '') + '>' + dlong(d.date) + '</option>'; }).join('') + '</select></label>' : '<span class="warn-t">No delivery calendar - no suggestion</span>';
     var inclSw = v === 'combined' ? '<label class="incl-cat no-print" title="On: catering is added into Suggested Qty. Off: catering is shown in its own section."><span>Include Catering</span><button type="button" class="inc-sw' + (ui.inclCat ? ' on' : '') + '" data-act="ord-incl"><span class="lbl">' + (ui.inclCat ? 'ON' : 'OFF') + '</span></button></label>' : '';
     var right = inclSw + '<button class="btn primary" data-act="ord-last">' + I('plus', 'sm') + 'Last Order</button><button class="btn primary" data-act="ord-addall">' + I('cart', 'sm') + 'Add All</button><button class="btn ghost" data-act="na">' + I('gear', 'sm') + '</button>';
     var banner = '';
@@ -105,10 +108,10 @@ window.PmixOrdering = function (ctx, UI) {
           ' <button class="icon-btn" title="How this was calculated" data-act="ord-why" data-sku="' + esc(r.sku) + '">' + I('analysis', 'sm') + '</button></td></tr>';
     }).join('');
     return topTabs('') +
-      '<div class="ord-bar">' + supSel + dSel + '<div class="search sm"><span>' + I('search', 'sm') + '</span><input class="input" id="ordQ" placeholder="Search item" value="' + esc(ui.q) + '"></div><span class="spacer"></span>' + right + '</div>' +
+      '<div class="ord-bar">' + supSel + '<span class="spacer"></span>' + catDD + right + '</div>' +
       banner + catSec +
       '<div class="ord-tbl-wrap"><table class="table ord-tbl"><thead><tr><th class="left">Category</th><th class="left">Description</th><th class="right">Price</th><th>On Hand</th><th>UPT</th><th>Avg. Order</th>' +
-      '<th data-tip="' + esc('<div class="tip-t">Suggested Qty</div>Based on horizon date <b>' + fd(sg.horizon) + '</b> (next delivery)<br>Order by <b>' + (cur ? dl(cur.cutDate) + ' ' + tm(cur.cutMin) : '-') + '</b> · forecast ' + money(sg.fct) + (incl ? '<div class="tip-tot">Includes catering prepped ' + fd(sg.delivery) + ' – ' + fd(S.addDays(sg.horizon || sg.delivery, -1)) + '</div>' : '')) + '">Suggested Qty ' + I('analysis', 'xs') + (incl ? '<div class="th-sub">incl. catering</div>' : '') + '</th><th>Quantity</th><th>Add to Cart</th></tr></thead><tbody>' +
+      '<th data-tip="' + esc('<div class="tip-t">Suggested Qty</div>Based on horizon date <b>' + fd(sg.horizon) + '</b> (next delivery)<br>Order by <b>' + (cur ? dl(cur.cutDate) + ' ' + tm(cur.cutMin) : '-') + '</b> · forecast ' + money(sg.fct) + (incl ? '<div class="tip-tot">Includes catering prepped ' + fd(sg.delivery) + ' – ' + fd(S.addDays(sg.horizon || sg.delivery, -1)) + '</div>' : '')) + '">Suggested Qty ' + I('analysis', 'xs') + (incl ? '<div class="th-sub">incl. catering</div>' : '') + '</th><th>Quantity</th><th class="atc-h">' + (ui.qOpen ? '<span class="atc-q"><input class="input" id="ordQ" placeholder="Search item" value="' + esc(ui.q) + '"><button class="icon-btn" data-act="ord-qtg">' + I('x', 'xs') + '</button></span>' : 'Add to Cart <button class="icon-btn atc-s" data-act="ord-qtg" title="Search item">' + I('search', 'xs') + '</button>') + '</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="9" class="empty">No items.</td></tr>') + '</tbody></table></div>';
   }
   function lateWarn(sg) {
@@ -808,6 +811,8 @@ window.PmixOrdering = function (ctx, UI) {
     click: function (act, el, e) {
       switch (act) {
         case 'ord-ver': var c = O.catCfg(); c.display = el.dataset.v; O.saveCatCfg(c); toast(VER[c.display] + ' · ' + VNAME[c.display]); render(); return true;
+        case 'ord-catdd': ui.catDDOpen = !ui.catDDOpen; render(); return true;
+        case 'ord-qtg': ui.qOpen = !ui.qOpen; if (!ui.qOpen) ui.q = ''; render(); if (ui.qOpen) { var qi = document.getElementById('ordQ'); if (qi) qi.focus(); } return true;
         case 'ord-incl': ui.inclCat = !ui.inclCat; localStorage.setItem('pmix.ordIncl', ui.inclCat ? '1' : '0'); ui.qty = {}; render(); return true;
         case 'ord-cat-open': if (!e.target.closest('button.btn')) { ui.catOpen = !ui.catOpen; render(); } return true;
         case 'ord-add': addRow(el.dataset.sku); render(); return true;
@@ -927,9 +932,15 @@ window.PmixOrdering = function (ctx, UI) {
     },
     change: function (e) {
       var t = e.target;
-      if (t.id === 'ordSup') { ui.sid = t.value; ui.qty = {}; ui.q = ''; location.hash = '#/ord/ordering?tab=suppliers&sid=' + t.value; return true; }
+      if (t.id === 'ordSup') { ui.sid = t.value; ui.qty = {}; ui.q = ''; ui.catOff = {}; ui.catDDOpen = false; location.hash = '#/ord/ordering?tab=suppliers&sid=' + t.value; return true; }
       if (t.id === 'anaSup') { ui.sid = t.value; location.hash = '#/ord/analysis?sid=' + t.value; return true; }
       if (t.id === 'ordDlv') { O.setDelivery(sel(), t.value); ui.qty = {}; render(); return true; }
+      var oc = t.getAttribute && t.getAttribute('data-ocat');
+      if (oc != null) {
+        if (oc === '__all') { var rs = O.suggest(sel()).rows; ui.catOff = {}; if (!t.checked) rs.forEach(function (r) { ui.catOff[r.v.category] = true; }); }
+        else { if (t.checked) delete ui.catOff[oc]; else ui.catOff[oc] = true; }
+        render(); return true;
+      }
       if (t.id === 'gSup') { guideDraft().sup = t.value; guideDraft().cat = 'all'; render(); return true; }
       if (t.id === 'gCat') { guideDraft().cat = t.value; render(); return true; }
       var gs = t.getAttribute && t.getAttribute('data-gs');

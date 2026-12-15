@@ -17,6 +17,7 @@ window.ICONS = (function () {
     chevDown: '<path d="M6 9l6 6 6-6"/>',
     chevUp: '<path d="M6 15l6-6 6 6"/>',
     minus: '<path d="M5 12h14"/>',
+    filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     key: '<circle cx="7.5" cy="15.5" r="3.5"/><path d="M10 13l9-9M16 7l3 3M14 9l2 2"/>',
