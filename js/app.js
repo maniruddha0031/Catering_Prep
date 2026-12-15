@@ -67,6 +67,10 @@
     params: routeParams, render: function () { render(); } });
   Object.keys(EXT.routes).forEach(function (k) { ROUTES[k] = EXT.routes[k]; });
   Object.keys(EXT.apps).forEach(function (k) { APPS[k] = EXT.apps[k]; });
+  // Zip Ordering (js/ordstore.js + js/ordering.js)
+  var ORD = window.PmixOrdering({ I: I, S: S, esc: esc, money: money, qty: qty, toast: toast, params: routeParams, render: function () { render(); } }, EXT.ui);
+  Object.keys(ORD.routes).forEach(function (k) { ROUTES[k] = ORD.routes[k]; });
+  Object.keys(ORD.apps).forEach(function (k) { APPS[k] = ORD.apps[k]; });
 
   // ---------- shell ----------
   function shell(route, inner) {
@@ -83,11 +87,13 @@
             menuLink('home', 'My Apps (Home)', 'var(--blue)', route === 'home') +
             menuLink('forecast/catering', 'Zip Forecasting', 'var(--teal)', def.app === 'forecast' && !def.settings) +
             menuLink('prep/sheet', 'Zip Prep & Pull', 'var(--purple)', def.app === 'prep') +
+            menuLink('ord/ordering', 'Zip Ordering', '#8e2a9c', def.app === 'ord' && !def.settings) +
             '<div class="dd-title">Settings</div>' +
             menuLink('settings', 'App Settings', '#9aa3b2', route === 'settings') +
             menuLink('inv/menu', 'Zip Inventory › Menu (recipes)', '#8a6cf0', /^inv\//.test(route)) +
             menuLink('prep/items', 'Zip Prep & Pull › Prep Items', 'var(--purple)', /^prep\/item/.test(route)) +
             menuLink('forecast/settings', 'Forecast Settings', 'var(--teal)', route === 'forecast/settings') +
+            menuLink('ord/hub', 'Zip Ordering settings', '#8e2a9c', def.app === 'ord' && !!def.settings) +
             '<a href="#" data-act="reset-demo"><span class="dot" style="background:#ffc107"></span>Reset demo data</a>' +
           '</div>' +
         '</div>' +
@@ -112,7 +118,7 @@
     }
 
     var side = '<nav class="sidebar">' + app.nav.map(function (n) {
-      var cls = 'side-item' + (n.route === route ? ' active' : '') + (n.route ? '' : ' disabled');
+      var cls = 'side-item' + (n.route && (n.route === route || n.route === def.nav) ? ' active' : '') + (n.route ? '' : ' disabled');
       return n.route
         ? '<a class="' + cls + '" href="#/' + n.route + '"><span class="ic">' + I(n.icon) + '</span><span class="side-label">' + n.label + '</span></a>'
         : '<a class="' + cls + '" href="#" data-act="na"><span class="ic">' + I(n.icon) + '</span><span class="side-label">' + n.label + '</span></a>';
@@ -755,7 +761,7 @@
     switch (act) {
       case 'toggle-apps': menu.classList.toggle('open'); break;
       case 'mode': if (el.dataset.m !== S.mode) S.setMode(el.dataset.m); break;
-      case 'reset-demo': e.preventDefault(); S.reset(); toast('Demo data reset.'); render(); break;
+      case 'reset-demo': e.preventDefault(); S.reset(); ORD.reset(); toast('Demo data reset.'); render(); break;
       case 'na': e.preventDefault(); notInPrototype(); break;
       case 'add': openDrawer(null); break;
       case 'edit': openDrawer(S.orders().find(function (o) { return o.id === el.dataset.id; })); break;
@@ -792,12 +798,12 @@
       case 'pick-dp': prep.view = 'daypart'; prep.dp = el.dataset.dp; render(); break;
       case 'recal': toast('Sheet recalculated.'); render(); break;
       case 'print': window.print(); break;
-      default: EXT.click(act, el, e);
+      default: if (!ORD.click(act, el, e)) EXT.click(act, el, e);
     }
   });
   document.addEventListener('focusin', function (e) { if (e.target.id === 'miQ') renderResults(true); });
   document.addEventListener('input', function (e) {
-    if (EXT.input(e)) return;
+    if (ORD.input(e) || EXT.input(e)) return;
     if (e.target.id === 'miQ') { renderResults(true); return; }
     var mq = e.target.getAttribute && e.target.getAttribute('data-mi-qty');
     if (mq != null) {
@@ -817,7 +823,7 @@
     }
   });
   document.addEventListener('change', function (e) {
-    if (EXT.change(e)) return;
+    if (ORD.change(e) || EXT.change(e)) return;
     if (e.target.id === 'miOnly') { renderResults(true); return; }
     var mq = e.target.getAttribute && e.target.getAttribute('data-mi-qty');
     if (mq != null && !(+e.target.value >= 1)) { drawerItems()[+mq].qty = 1; e.target.value = 1; syncAmount(); return; }

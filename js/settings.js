@@ -25,7 +25,7 @@ window.PmixSettings = function (ctx) {
     { n: 'Zip POS Dashboard', i: 'analysis', bg: '#4fc4ec' },
     { n: 'Zip Forecasting', i: 'forecast', bg: '#24c1ad', route: 'forecast/catering', live: 'Catering Sales' },
     { n: 'Zip Inventory', i: 'sheet', bg: '#8f84f5', route: 'inv/hub', live: 'Menu & Recipes' },
-    { n: 'Zip Ordering', i: 'cart', bg: '#6b1d7c' },
+    { n: 'Zip Ordering', i: 'cart', bg: '#6b1d7c', route: 'ord/ordering', live: 'Catering ordering' },
     { n: 'Zip Checklist', i: 'checkList', bg: '#e8232f' },
     { n: 'BI-Reporting', i: 'report', bg: '#11793d' },
     { n: 'Zip Prep & Pull', i: 'chef', bg: '#8a56f0', route: 'prep/sheet', live: 'Prep Sheet' },
@@ -51,7 +51,7 @@ window.PmixSettings = function (ctx) {
           (t.more ? '<span class="at-more">Know More</span>' : '') +
           (t.live ? '<span class="at-live">' + t.live + '</span>' : '') + '</a>';
       }).join('') + '</div>' +
-      '<div class="home-hint">' + I('star', 'sm') + '<span>In this prototype: <b>Zip Forecasting</b> › Catering Sales, <b>Zip Prep & Pull</b> › Prep Sheet, and <b>Settings › App Settings</b> › Zip Inventory (Menu & recipes) / Zip Prep & Pull (Prep Items) / Zip Forecasting (Forecast Settings). Other tiles are placeholders.</span></div>' +
+      '<div class="home-hint">' + I('star', 'sm') + '<span>In this prototype: <b>Zip Forecasting</b> › Catering Sales, <b>Zip Prep & Pull</b> › Prep Sheet, <b>Zip Ordering</b> › Ordering / Catering Orders (catering in the suggested order, 3 versions), and <b>Settings › App Settings</b> › Zip Inventory (Menu & recipes) / Zip Prep & Pull (Prep Items) / Zip Forecasting (Forecast Settings). Other tiles are placeholders.</span></div>' +
     '</div>';
   }
 
@@ -84,7 +84,7 @@ window.PmixSettings = function (ctx) {
         { n: 'Zip Clock', i: 'clock', c: '#4ea6f2' },
         { n: 'Zip Forecasting', i: 'forecast', c: '#24c1ad', route: 'forecast/hub' },
         { n: 'Zip Inventory', i: 'sheet', c: '#8f84f5', route: 'inv/hub' },
-        { n: 'Zip Ordering', i: 'cart', c: '#8e2a9c' },
+        { n: 'Zip Ordering', i: 'cart', c: '#8e2a9c', route: 'ord/hub' },
         { n: 'Zip Prep & Pull', i: 'chef', c: '#8a56f0', route: 'prep/hub' },
         { n: 'Zip Schedules', i: 'calendar', c: '#3d8bfd' },
         { n: 'Workflow', i: 'flow', c: '#13397a' }
@@ -530,6 +530,8 @@ window.PmixSettings = function (ctx) {
   }
   return {
     routes: routes,
+    // shared building blocks for js/ordering.js (same list / tab / hub look as these settings screens)
+    ui: { listCard: listCard, simpleCard: simpleCard, tabs: tabs, field: field, hub: hub, ls: ls, matchQ: matchQ, pageOf: pageOf, closeBtn: closeBtn, PAGE: PAGE },
     apps: { inv: { title: 'Zip Inventory', icon: 'sheet', nav: [] } },
     closePick: function () { pickResults(false); },
     click: function (act, el, e) {

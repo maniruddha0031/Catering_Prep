@@ -39,6 +39,8 @@ You can also set the source from the URL with `index.html?data=sample#/prep/shee
 | `js/store.js` | Data access + demo state in `localStorage` (catering orders, settings, on-hand) |
 | `js/app.js` | Shell, hash router, Catering Sales, Forecast Settings, Prep Sheet |
 | `js/settings.js` | Landing page, Manage Account, App Settings hubs, Menu / Prep / Ingredient lists and detail tabs, recipe editor |
+| `js/ordstore.js` | Zip Ordering data + logic: suppliers, supplier items, delivery calendars, suggested order, catering ingredient need, cart / orders / invoices |
+| `js/ordering.js` | Zip Ordering screens and Zip Ordering settings |
 | `tools/build_data.py` | Turns the exported CSVs into `data/real/data.js` |
 
 Catering orders in the demo are invented (example.com contacts); no real customer records are used.
@@ -91,6 +93,35 @@ Catering orders in the demo are invented (example.com contacts); no real custome
     - On the Prep Sheet, nested prep has a **NESTED** tag and "in <parent prep>" under its name (By Prep Item). In By Order it is indented with ↳ under the prep it belongs to.
     - A menu item without a recipe is listed as a warning on the Prep Sheet ("Add the recipe in Zip Inventory › Menu › Recipe"), and its prep is not counted.
     - The real customer has no menu item recipes yet, so in Real Data mode the section only shows these warnings. Each name links to that item's Recipe tab, where the recipe can be added. Sample data has recipes for every tray.
+
+## Zip Ordering — catering ingredients (3 versions)
+
+Open from the app menu: **Zip Ordering** (`#/ord/ordering`) and **Zip Ordering settings** (`#/ord/hub`). The pill at the bottom of the screen switches the version. The same choice is under Settings → Catering Ordering.
+
+| Version | What the ordering screen shows |
+|---|---|
+| **V1 · Separate section** | Suggested Qty is the same as today. A "Catering for this delivery" section lists the extra cases for catering, with Add / Add all catering buttons. Catering lines are tagged in the cart. |
+| **V2 · Combined + toggle** (default) | Suggested Qty includes catering. Those cells are highlighted; hover them for the order breakdown. The **Include Catering** toggle turns this off and shows the V1 section instead. |
+| **V3 · Catering-first** | Suggested Qty is the same as today. **Catering Orders** lists each order with its ingredients. For every ingredient it shows the primary supplier item and the last delivery that arrives by the prep date, then Add to cart. |
+
+**Logic**
+- Regular suggested qty = usage per $ (UPT) × forecast $ from the delivery to the next delivery (the horizon) − on hand − in transit, rounded up to whole cases.
+- Catering need = the catering menu item's recipe (nested prep included) × the order quantity, plus an optional safety buffer %. It counts for orders whose prep date falls between the delivery date and the horizon.
+- Only the ingredient's **Catering Primary** supplier item gets the catering need. You set this in Site Suppliers → Supplier Items.
+- Catering cases = ceil((usage + catering − on hand − in transit) ÷ case size) − regular cases.
+- If a catering order is prepped before the delivery arrives, the screen shows a "too late" warning.
+
+**Screens**
+- Dashboard.
+- Ordering: Suppliers and Order Guides tabs, cart, checkout, and a "How this was calculated" view.
+- Catering Orders and the catering order plan.
+- Historical Orders, with order detail and audit trail.
+- Invoices, with View By Items / Category and Receive.
+- Order Guides and the Supplier Item Price List.
+- Reports: Catering Ingredient Usage and Suggested order analysis.
+- Settings: Suppliers (Info / Catalog / Misc / Sites), Site Suppliers (delivery calendar, supplier items with Catering Primary) and Catering Ordering.
+
+Credit Memo, Alert Setup and User Management are placeholders.
 
 ## Data
 
