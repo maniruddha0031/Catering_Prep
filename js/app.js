@@ -197,8 +197,8 @@
 
   function kitchenCell(o) {
     var w = S.estWindow(o);
-    if (!w || !w.entered) return '<span class="warn" title="EST. START / END TIME not entered - the suggestion from Forecast Settings is used until then">Not entered</span>';
-    return '<div class="kp">' + fmtTime(w.start) + ' – ' + fmtTime(w.end) + '</div><small class="muted">ready by ' + esc(S.readyDaypart(o).dp.name) + '</small>';
+    if (!w) return '<span class="muted">—</span>';
+    return '<div class="kp">' + fmtTime(w.start) + ' – ' + fmtTime(w.end) + '</div><small class="muted">ready by ' + esc(S.readyDaypart(o).dp.name) + (w.entered ? '' : ' · from settings') + '</small>';
   }
   function itemsCell(items) {
     if (!items || !items.length) return '<span class="muted">-</span>';
@@ -221,12 +221,14 @@
           '<div class="card">' +
             '<div class="sec-head"><span class="sec-ic blue">' + I('doc') + '</span>Event Details</div>' +
             '<div class="card-body">' +
-              '<div class="field"><label>Date <span class="req">*</span></label><input class="input dt" type="datetime-local" id="fWhen" value="' + esc(o.when) + '"><div class="err" id="eWhen"></div></div>' +
+              '<div class="est-edit">' +
+                '<div class="field"><label>Date <span class="req">*</span></label><input class="input dt" type="date" id="fDate" value="' + esc((o.when || '').slice(0, 10)) + '"><div class="err" id="eDate"></div></div>' +
+                '<div class="field"><label>Time Needed By <span class="req">*</span></label><input class="input dt" type="time" id="fTime" value="' + esc((o.when || '').slice(11, 16)) + '"><div class="err" id="eTime"></div></div>' +
+              '</div>' +
               '<div class="est-edit">' +
                 '<div class="field"><label>EST. START TIME <span class="req">*</span></label><input class="input dt" type="datetime-local" id="fStart" value="' + esc(o.estStart || '') + '"><div class="err" id="eStart"></div></div>' +
-                '<div class="field"><label>EST. END TIME <span class="req">*</span><span class="hint-i">ready by</span></label><input class="input dt" type="datetime-local" id="fEnd" value="' + esc(o.estEnd || '') + '"><div class="err" id="eEnd"></div></div>' +
+                '<div class="field"><label>EST. END TIME <span class="req">*</span></label><input class="input dt" type="datetime-local" id="fEnd" value="' + esc(o.estEnd || '') + '"><div class="err" id="eEnd"></div></div>' +
               '</div>' +
-              '<div class="est-hint" id="estHint"></div>' +
               '<div class="field"><label>Name <span class="req">*</span></label><div class="input-group"><span class="addon">' + I('contact', 'sm') + '</span><input id="fName" placeholder="e.g. Riverside Wedding" value="' + esc(o.name) + '"></div><div class="err" id="eName"></div></div>' +
               '<div class="field"><label>Email Address</label><div class="input-group"><span class="addon">' + I('mail', 'sm') + '</span><input id="fEmail" type="email" placeholder="e.g. adam@plumpos.com" value="' + esc(o.email) + '"></div><div class="err" id="eEmail"></div></div>' +
               '<div class="field"><label>Mobile Number</label><div class="input-group sm"><span class="addon"><span class="flag"></span>+1</span><input id="fPhone" placeholder="(123) 456-7890" value="' + esc(o.phone) + '"></div></div>' +
@@ -258,33 +260,20 @@
     host._items = (o.items || []).map(function (it) { return Object.assign({}, it); });
     host._manualAmount = host._items.length ? '' : o.amount;
     host.querySelector('#fAmount').readOnly = host._items.length > 0;
-    ['#fWhen', '#fStart', '#fEnd'].forEach(function (id) { host.querySelector(id).addEventListener('input', updateEst); });
-    updateEst();
+    ['#fDate', '#fTime'].forEach(function (id) { host.querySelector(id).addEventListener('input', autoFillEst); });
+    if (!o.estStart || !o.estEnd) autoFillEst();
     renderItems();
     host.querySelector('#fName').focus();
   }
-  // EST. START / END are entered by the manager (never pre-filled). Forecast Settings only give a suggestion;
-  // the entered EST. END decides the ready-by daypart and EST. START the prep date.
+  // EST. START / END are auto-filled from Forecast Settings: END = needed-by time - completion offset,
+  // START = END - prep time. The manager can change them; the saved times decide prep date and ready-by daypart.
   function localInput(d) { return S.isoDate(d) + 'T' + S.pad(d.getHours()) + ':' + S.pad(d.getMinutes()); }
-  function hrs(ms) { var m = Math.round(ms / 60000); return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
-  function updateEst() {
-    var when = document.getElementById('fWhen').value, st = document.getElementById('fStart').value, en = document.getElementById('fEnd').value;
-    var sg = S.suggestWindow(when), cs = S.settings(), html = '';
-    if (sg) html += '<div class="sg">Suggested from Forecast Settings (prep time ' + esc(cs.prepTime) + ', offset ' + esc(cs.completionOffset) + '): <b>' + fmtTime(sg.start) + ' – ' + fmtTime(sg.end) + '</b>' +
-      ' <button type="button" class="lnk-btn" data-act="est-use">Use suggested</button></div>';
-    var a = st && new Date(st), b = en && new Date(en);
-    if (a && b && !isNaN(a) && !isNaN(b) && b > a) {
-      var r = S.readyDaypart({ when: when, estStart: st, estEnd: en });
-      html += '<div class="res">' + I('clock', 'xs') + ' Kitchen time <b>' + hrs(b - a) + '</b> · prep <b>' + fmtDate(S.isoDate(a)) + '</b> · ready by <b>' + esc(r.dp.name) + '</b> (' + fmtMin(r.dp.start) + ' – ' + fmtMin(r.dp.end) + ')</div>';
-    } else if (!st || !en) html += '<div class="todo">Enter when the kitchen starts and when the order must be ready. The ready-by daypart on the Prep Sheet comes from EST. END TIME.</div>';
-    document.getElementById('estHint').innerHTML = html;
-  }
-  function useSuggested() {
-    var sg = S.suggestWindow(document.getElementById('fWhen').value);
+  function neededBy() { var d = document.getElementById('fDate').value, t = document.getElementById('fTime').value; return d && t ? d + 'T' + t : ''; }
+  function autoFillEst() {
+    var sg = S.suggestWindow(neededBy());
     if (!sg) return;
     document.getElementById('fStart').value = localInput(sg.start);
     document.getElementById('fEnd').value = localInput(sg.end);
-    updateEst();
   }
   // ---------- menu items picker ----------
   function drawerItems() { var h = document.getElementById('drawerHost'); return h ? h._items : null; }
@@ -351,18 +340,20 @@
     var h = document.getElementById('drawerHost'), o = h._order;
     var v = function (id) { return document.getElementById(id).value.trim(); };
     var errs = {};
-    if (!v('fWhen')) errs.eWhen = 'Date is required.';
+    if (!v('fDate')) errs.eDate = 'Date is required.';
+    if (!v('fTime')) errs.eTime = 'Enter the time the catering is needed by.';
+    var when = v('fDate') && v('fTime') ? v('fDate') + 'T' + v('fTime') : '';
     if (!v('fName')) errs.eName = 'Name is required.';
     if (v('fEmail') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('fEmail'))) errs.eEmail = 'Enter a valid email.';
     if (v('fAmount') === '' || isNaN(+v('fAmount')) || +v('fAmount') < 0) errs.eAmount = 'Enter an amount.';
     if (!v('fStart')) errs.eStart = 'Enter when the kitchen starts this order.';
     if (!v('fEnd')) errs.eEnd = 'Enter when this order must be ready.';
     if (v('fStart') && v('fEnd') && v('fEnd') <= v('fStart')) errs.eEnd = 'End time must be after the start time.';
-    else if (v('fEnd') && v('fWhen') && v('fEnd') > v('fWhen')) errs.eEnd = 'The order must be ready before the event time.';
-    ['eWhen', 'eName', 'eEmail', 'eAmount', 'eStart', 'eEnd'].forEach(function (k) { document.getElementById(k).textContent = errs[k] || ''; });
+    else if (v('fEnd') && when && v('fEnd') > when) errs.eEnd = 'Must be ready before the needed-by time.';
+    ['eDate', 'eTime', 'eName', 'eEmail', 'eAmount', 'eStart', 'eEnd'].forEach(function (k) { document.getElementById(k).textContent = errs[k] || ''; });
     if (errs.eStart || errs.eEnd) toast(!v('fStart') || !v('fEnd') ? 'Please enter EST. START TIME and EST. END TIME for this catering.' : errs.eEnd);
     if (Object.keys(errs).length) return;
-    S.upsertOrder({ id: o.id, when: v('fWhen'), estStart: v('fStart'), estEnd: v('fEnd'), name: v('fName'), email: v('fEmail'), phone: v('fPhone'), amount: +v('fAmount'), notes: v('fNotes'),
+    S.upsertOrder({ id: o.id, when: when, estStart: v('fStart'), estEnd: v('fEnd'), name: v('fName'), email: v('fEmail'), phone: v('fPhone'), amount: +v('fAmount'), notes: v('fNotes'),
       items: h._items.filter(function (it) { return it.qty > 0; }) });
     closeDrawer();
     toast(o.id ? 'Catering updated successfully.' : 'Catering sales created successfully.');
@@ -399,7 +390,7 @@
         setRow('Completion Time Offset', 'Set the time offset for catering orders by the time they should be completed..', timeSelect('selOffset', st.completionOffset)) +
         setRow('Preparation Time Duration', 'Set the preparation time duration for catering orders by the time it typically takes to prepare the order..', timeSelect('selPrep', st.prepTime)) +
       '</div></div>' +
-      '<div class="note info"><b>New:</b> these two values are only a <b>suggestion</b> in Add / Edit Catering. The manager enters EST. START TIME and EST. END TIME on every catering order (kitchen may need 2 h or 6 h), and the Prep Sheet uses those entered times.</div>' + unsetNote +
+      '<div class="note info"><b>New:</b> these two values <b>auto-fill</b> EST. START TIME and EST. END TIME in Add / Edit Catering (END = needed-by time − offset, START = END − prep time). The manager can change them on any order (kitchen may need 2 h or 6 h), and the Prep Sheet uses the saved times.</div>' + unsetNote +
     '</section>';
   }
   function saveSettings() {
@@ -460,7 +451,7 @@
     var head = '<div class="cat-head" data-act="cat-collapse-head">' +
       '<span class="sec-ic blue">' + I('utensils') + '</span><div><div class="t">Catering Prep <span class="new-tag">NEW</span>' +
         (cp.orders.length ? ' <span class="cat-sum">' + money(cp.sales) + ' · ' + cp.orders.length + (cp.orders.length === 1 ? ' order' : ' orders') + '</span>' : '') + '</div>' +
-      '<div class="muted">' + sub + ' · ready by = EST. END TIME entered on the catering order · prep from each menu item\'s recipe, nested prep included</div></div><span class="spacer"></span>' +
+      '<div class="muted">' + sub + ' · ready by = EST. END TIME saved on the catering order · prep from each menu item\'s recipe, nested prep included</div></div><span class="spacer"></span>' +
       (cp.orders.length && prep.catOpen ? '<div class="pill-toggle sm no-print"><button class="' + (prep.catView === 'item' ? 'on' : '') + '" data-act="catview" data-v="item">By Prep Item</button>' +
         '<button class="' + (prep.catView === 'order' ? 'on' : '') + '" data-act="catview" data-v="order">By Order</button></div>' : '') +
       '<button class="icon-btn cat-col no-print" data-act="cat-collapse" title="' + (prep.catOpen ? 'Collapse' : 'Expand') + '">' + I(prep.catOpen ? 'chevDown' : 'chevRight') + '</button>' +
@@ -803,7 +794,6 @@
       case 'close-drawer': closeDrawer(); break;
       case 'save-drawer': saveDrawer(); break;
       case 'mi-add': addItem(el.dataset.pos); break;
-      case 'est-use': useSuggested(); break;
       case 'goto-day': e.preventDefault(); prep.date = el.dataset.date; render(); break;
       case 'catview': prep.catView = el.dataset.v; render(); break;
       case 'dash-d': dash.date = S.addDays(dash.date, +el.dataset.d); dash.openH = dash.openC = null; render(); break;

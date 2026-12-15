@@ -914,10 +914,4 @@ td.neg { color: #c2185b; } td.pos { color: #18742d; }
 .atc-q .input { height: 26px; width: 130px; font-size: 12px; }
 /* Add / Edit Catering: manager-entered kitchen window */
 .est-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.est-edit .field label .hint-i { font-weight: 500; color: var(--text-3, #8a94a6); margin-left: 6px; font-size: 11px; }
-.est-hint { margin: -4px 0 14px; font-size: 12px; line-height: 1.5; }
-.est-hint .sg { color: var(--text-2); }
-.est-hint .res { margin-top: 4px; color: #0b6b3a; background: #e9f6ee; border-radius: 6px; padding: 5px 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.est-hint .todo { margin-top: 4px; color: #9a5b00; background: #fff4e0; border-radius: 6px; padding: 5px 8px; }
-.lnk-btn { background: none; border: 0; padding: 0; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 td .kp { white-space: nowrap; }
